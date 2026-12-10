@@ -30,6 +30,28 @@
 >
 > Terminal'i mi tercih edersiniz? `xattr -dr com.apple.quarantine /Applications/MacPdf.app` komutunu çalıştırıp MacPdf'i açın.
 
+## Ekran görüntüleri
+
+### Okuma ve işaretleme
+
+Kenar çubuğunda sayfa küçük resimleri, farklı renklerde vurgulamalar, altı çizili bir satır, yapışkan not ve doğrudan sayfaya yazılan bir metin kutusu. Her PDF kendi sekmesinde açılır.
+
+<p align="center"><img src="docs/screenshots/main-window.png" alt="Sayfa küçük resimleri, vurgulamalar, yapışkan not ve metin kutusuyla MacPdf"></p>
+
+### İkili görünüm
+
+İki PDF ya da aynı PDF'in iki yeri yan yana (⌥⌘S). Her bölmenin kendi sekmeleri vardır; araç çubuğu tıkladığınız bölme için çalışır.
+
+<p align="center"><img src="docs/screenshots/dual-view.png" alt="İkili görünüm: her bölmenin kendi sekmeleriyle yan yana iki PDF"></p>
+
+### Gece okuma modu
+
+Karanlıkta gözü daha az yoran gece okuma modu (⌥⌘N), koyu görünümle birlikte. Dosyanın kendisi değişmez.
+
+<p align="center"><img src="docs/screenshots/night-dark.png" alt="Gece okuma moduyla koyu görünüm"></p>
+
+<p align="center"><sub>Görüntüler İngilizce arayüzden ve örnek dosyalarla alınmıştır. Türkçeye Ayarlar'dan geçebilirsiniz; değişiklik MacPdf yeniden başlayınca etkili olur.</sub></p>
+
 ## Özellikler
 
 **Okuma**

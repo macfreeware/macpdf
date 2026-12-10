@@ -30,6 +30,28 @@
 >
 > Prefer Terminal? Run `xattr -dr com.apple.quarantine /Applications/MacPdf.app`, then open MacPdf.
 
+## Screenshots
+
+### Reading and marking up
+
+Page thumbnails in the sidebar, highlights in several colors, an underline, a sticky note and a text box typed directly on the page. Every PDF opens in its own tab.
+
+<p align="center"><img src="docs/screenshots/main-window.png" alt="MacPdf with page thumbnails, highlights, a sticky note and a text box"></p>
+
+### Dual view
+
+Two PDFs, or two places in the same PDF, side by side (⌥⌘S). Each pane has its own tabs, and the toolbar works on the pane you clicked.
+
+<p align="center"><img src="docs/screenshots/dual-view.png" alt="Dual view: two PDFs side by side, each pane with its own tabs"></p>
+
+### Night reading mode
+
+The dark appearance together with the night reading mode (⌥⌘N), which is easier on the eyes in the dark. The file itself is not changed.
+
+<p align="center"><img src="docs/screenshots/night-dark.png" alt="Dark appearance with the night reading mode"></p>
+
+<p align="center"><sub>Screenshots from the English interface, with sample files. You can switch to Turkish in Settings; the change takes effect when MacPdf restarts.</sub></p>
+
 ## Features
 
 **Reading**
