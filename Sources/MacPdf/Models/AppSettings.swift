@@ -170,6 +170,7 @@ final class AppSettings: ObservableObject {
         static let appearance = "MacPdf.settings.appearance"
         static let checkUpdates = "MacPdf.settings.checkUpdates"
         static let keepJumpHistory = "MacPdf.settings.keepJumpHistory"
+        static let hideDefaultViewerPrompt = "MacPdf.settings.hideDefaultViewerPrompt"
         static let toolbarOrder = "MacPdf.settings.toolbarOrder"
         static let hiddenToolbarItems = "MacPdf.settings.hiddenToolbarItems"
         static let toolbarIconScale = "MacPdf.settings.toolbarIconScale"
@@ -203,6 +204,8 @@ final class AppSettings: ObservableObject {
     @Published var checkUpdates: Bool { didSet { ud.set(checkUpdates, forKey: Keys.checkUpdates) } }
     /// Back / forward after jumps (table of contents, page number, links); off: nothing is recorded.
     @Published var keepJumpHistory: Bool { didSet { ud.set(keepJumpHistory, forKey: Keys.keepJumpHistory) } }
+    /// "Don't show again" on the start screen card that offers to make MacPdf the default PDF app.
+    @Published var hideDefaultViewerPrompt: Bool { didSet { ud.set(hideDefaultViewerPrompt, forKey: Keys.hideDefaultViewerPrompt) } }
     @Published var toolbarOrder: [ToolbarItemID] { didSet { ud.set(toolbarOrder.map(\.rawValue), forKey: Keys.toolbarOrder) } }
     @Published var hiddenToolbarItems: Set<ToolbarItemID> {
         didSet { ud.set(hiddenToolbarItems.map(\.rawValue).sorted(), forKey: Keys.hiddenToolbarItems) }
@@ -245,6 +248,7 @@ final class AppSettings: ObservableObject {
         appearance = value(Keys.appearance, AppAppearance.system)
         checkUpdates = flag(Keys.checkUpdates, true)
         keepJumpHistory = flag(Keys.keepJumpHistory, true)
+        hideDefaultViewerPrompt = flag(Keys.hideDefaultViewerPrompt, false)
         // Stored order first; items added in later versions go to their default place.
         var order = (ud.stringArray(forKey: Keys.toolbarOrder) ?? []).compactMap(ToolbarItemID.init(rawValue:))
         for item in ToolbarItemID.allCases where !order.contains(item) {
@@ -302,6 +306,7 @@ final class AppSettings: ObservableObject {
         appearance = .system
         checkUpdates = true
         keepJumpHistory = true
+        hideDefaultViewerPrompt = false
         resetToolbar()
     }
 }

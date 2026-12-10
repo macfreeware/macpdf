@@ -488,6 +488,8 @@ private struct WelcomeView: View {
             }
             .padding(.top, 4)
 
+            DefaultViewerCard(settings: AppSettings.shared)
+
             if !appState.recentFiles.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -528,6 +530,67 @@ private struct WelcomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(alignment: .top) { BrandStripe() }
+    }
+}
+
+/// Offers, on the start screen only, to make MacPdf the app that opens PDF files. Hidden once
+/// MacPdf is the default, after "Don't show again", and when running from a translocated copy
+/// (an app opened straight from Downloads lives at a temporary path macOS would not keep).
+private struct DefaultViewerCard: View {
+    @ObservedObject var settings: AppSettings
+    @State private var isDefault = DefaultPDFViewer.isMacPdf
+    @State private var isWorking = false
+
+    private var isTranslocated: Bool { Bundle.main.bundlePath.contains("/AppTranslocation/") }
+
+    var body: some View {
+        if !isDefault && !settings.hideDefaultViewerPrompt && !isTranslocated {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "doc.richtext")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Brand.red)
+                    .frame(width: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("PDF dosyaları MacPdf ile açılsın mı?")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text("Şu an başka bir uygulamayla açılıyorlar. Bunu sonra Ayarlar › Genel'den de değiştirebilirsiniz.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 6) {
+                    Button("Varsayılan Yap") {
+                        isWorking = true
+                        DefaultPDFViewer.makeMacPdfDefault {
+                            isWorking = false
+                            isDefault = DefaultPDFViewer.isMacPdf
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Brand.red)
+                    .controlSize(.small)
+                    .disabled(isWorking)
+                    Button("Bir daha gösterme") { settings.hideDefaultViewerPrompt = true }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize()
+            }
+            .frame(width: 440)
+            .padding(12)
+            .background(Brand.red.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Brand.red.opacity(0.18), lineWidth: 0.75)
+            )
+            // The choice may have changed elsewhere (Finder's Get Info, another app).
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                isDefault = DefaultPDFViewer.isMacPdf
+            }
+        }
     }
 }
 

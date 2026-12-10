@@ -451,3 +451,7 @@
 "⌘F Arama" = "⌘F Search";
 "⌘↩ ile kaydet" = "⌘↩ to save";
 "⌥⌘S pencereyi ikiye böler. Her panelin üstünde kendi sekmeleri vardır; tıkladığınız panel etkin olur ve araç çubuğu onun için çalışır. Aynı PDF'i iki panelde açarak bir yanda şemayı, öbür yanda açıklamayı görebilirsiniz." = "⌥⌘S splits the window in two. Each pane has its own tabs; the pane you click becomes active and the toolbar works on it. Open the same PDF in both panes to see a diagram on one side and its explanation on the other.";
+"Bir daha gösterme" = "Don't show again";
+"PDF dosyaları MacPdf ile açılsın mı?" = "Open PDF files with MacPdf?";
+"Varsayılan Yap" = "Make Default";
+"Şu an başka bir uygulamayla açılıyorlar. Bunu sonra Ayarlar › Genel'den de değiştirebilirsiniz." = "They open in another app now. You can also change this later in Settings › General.";
