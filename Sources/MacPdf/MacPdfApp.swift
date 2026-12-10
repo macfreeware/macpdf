@@ -43,6 +43,23 @@ final class MacPdfAppDelegate: NSObject, NSApplicationDelegate {
         #endif
 
         NSApp.activate(ignoringOtherApps: true)
+
+        // A file path on the command line (`open --args`, or the binary run directly) makes AppKit
+        // treat the launch as "open these documents", and SwiftUI then shows no window. A reopen
+        // event, the same as clicking the Dock icon, brings the main window up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+            Self.sendReopenEventToSelf()
+        }
+    }
+
+    private static func sendReopenEventToSelf() {
+        let target = NSAppleEventDescriptor(processIdentifier: ProcessInfo.processInfo.processIdentifier)
+        let event = NSAppleEventDescriptor.appleEvent(
+            withEventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
+            targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID))
+        _ = try? event.sendEvent(options: [.noReply], timeout: 1)
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

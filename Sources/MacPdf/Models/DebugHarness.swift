@@ -7,9 +7,13 @@ import SwiftUI
 @MainActor
 enum DebugHarness {
     private static var settingsWindows: [NSWindow] = []
+    /// The main view can appear more than once (e.g. when files open after launch); run once.
+    private static var hasRun = false
+
     static func runIfRequested(openWindow: OpenWindowAction) {
         let env = ProcessInfo.processInfo.environment
-        guard let script = env["MACPDF_SCRIPT"] else { return }
+        guard let script = env["MACPDF_SCRIPT"], !hasRun else { return }
+        hasRun = true
         let dir = URL(fileURLWithPath: env["MACPDF_SHOTS"] ?? NSTemporaryDirectory())
         let steps = script.split(separator: ";").map { String($0).trimmingCharacters(in: .whitespaces) }
         Task { @MainActor in
