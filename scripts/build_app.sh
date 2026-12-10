@@ -56,7 +56,8 @@ case "$MODE" in
     rm -rf "$STAGE"; mkdir -p "$STAGE"
     cp -R "$APP" "$STAGE/"
     cp LICENSE "$STAGE/LICENSE.txt"
-    ditto -c -k --norsrc --keepParent "$STAGE" "$ZIP"
+    # --noextattr: macOS attributes (com.apple.provenance) must not end up in the zip as "._" files.
+    ditto -c -k --norsrc --noextattr --keepParent "$STAGE" "$ZIP"
     rm -rf "$STAGE"
     (cd build/release && shasum -a 256 MacPdf.zip > MacPdf.zip.sha256)
     # What the updater will check: an intact app of this version, in this place.
