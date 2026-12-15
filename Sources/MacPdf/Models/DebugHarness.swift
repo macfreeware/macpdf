@@ -64,7 +64,31 @@ enum DebugHarness {
             }
         case "tool": state.selectedTab?.activeTool = AnnotationTool.allCases.first { $0.rawValue == arg } ?? .pan
         case "about": openWindow(id: "about")
-        case "scale": if let v = Double(arg) { state.selectedTab?.pdfView.zoomToScale(v) }
+        case "scale": if let v = Double(arg) { state.selectedTab?.activeView.zoomToScale(v) }
+        case "cmd":   // toolbar/menu commands on the selected tab
+            guard let t = state.selectedTab else { break }
+            switch arg {
+            case "zoomin": t.zoomIn()
+            case "zoomout": t.zoomOut()
+            case "actual": t.zoomActualSize()
+            case "fitwidth": t.fitWidth()
+            case "next": t.nextPage()
+            case "prev": t.previousPage()
+            case "page3": t.goToPage(2)
+            case "back": t.goBack()
+            default: break
+            }
+        case "views":   // zoom and page of every view, and what the toolbar shows
+            for t in state.tabs {
+                func desc(_ v: InteractivePDFView?) -> String {
+                    guard let v else { return "-" }
+                    let idx = v.currentPage.map { t.document.index(for: $0) } ?? -1
+                    return String(format: "scale=%.3f page=%d inWindow=%@", v.scaleFactor, idx + 1, v.window != nil ? "y" : "n")
+                }
+                print("[harness] views", t.document.documentURL?.lastPathComponent ?? "?", "primary:", desc(t.pdfView),
+                      "| secondary:", desc(t.secondaryView), "| toolbar: scale", String(format: "%.3f", t.scaleFactor),
+                      "page", t.currentPageIndex + 1, "| active:", t.activeView === t.pdfView ? "primary" : "secondary")
+            }
         case "wid":
             if let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" || $0.title.contains("MacPdf") }) {
                 print("[harness] pages wid", w.windowNumber)

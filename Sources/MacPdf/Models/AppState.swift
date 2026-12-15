@@ -8,7 +8,7 @@ final class AppState: ObservableObject {
     static let shared = AppState()
 
     @Published var tabs: [PDFTab] = []
-    @Published var selectedTabID: UUID?
+    @Published var selectedTabID: UUID? { didSet { syncActiveViews() } }
     @Published var recentFiles: [URL] = []
     @Published var statusToast: String?
     @Published var isFullScreen: Bool = false
@@ -17,9 +17,9 @@ final class AppState: ObservableObject {
 
     // Dual pane (as in MacExplorer): each side shows one of the open tabs; commands act on the
     // active side. `selectedTabID` is the left side's tab, `rightTabID` the right side's.
-    @Published var isSplit: Bool = false
-    @Published var rightTabID: UUID?
-    @Published var activePane: Pane = .left
+    @Published var isSplit: Bool = false { didSet { syncActiveViews() } }
+    @Published var rightTabID: UUID? { didSet { syncActiveViews() } }
+    @Published var activePane: Pane = .left { didSet { syncActiveViews() } }
     @Published var showSettings = false
 
     enum Pane { case left, right }
@@ -57,6 +57,12 @@ final class AppState: ObservableObject {
     /// The right pane shows the same tab as the left one through a second view of the document.
     var rightUsesSecondaryView: Bool { rightTab != nil && rightTab?.id == leftTab?.id }
 
+    /// When both panes show one document, the toolbar and menus must act on the active pane's view.
+    private func syncActiveViews() {
+        let secondaryTabID = (isSplit && activePane == .right && rightUsesSecondaryView) ? rightTab?.id : nil
+        for tab in tabs { tab.setSecondaryActive(tab.id == secondaryTabID) }
+    }
+
     init() {
         loadRecentFiles()
         NotificationCenter.default.addObserver(
@@ -80,7 +86,7 @@ final class AppState: ObservableObject {
     }
 
     func toggleFullScreen() {
-        let targetWindow = selectedTab?.pdfView.window ?? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first
+        let targetWindow = selectedTab?.activeView.window ?? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first
         targetWindow?.toggleFullScreen(nil)
     }
 

@@ -306,7 +306,7 @@ struct ToolbarView: View {
                     Divider()
                     ForEach([50, 75, 100, 125, 150, 200], id: \.self) { pct in
                         Button {
-                            tab.pdfView.zoomToScale(CGFloat(pct) / 100.0)
+                            tab.activeView.zoomToScale(CGFloat(pct) / 100.0)
                         } label: {
                             Text(verbatim: "%\(pct)")
                         }
@@ -347,7 +347,7 @@ struct ToolbarView: View {
                 ForEach(AnnotationTool.allCases.filter { $0 != .zoom }) { tool in
                     Button(action: {
                         if tool == .markup && tab.activeTool != .markup {
-                            if tab.pdfView.highlightCurrentSelection(color: tab.highlightColor, style: tab.markupStyle) {
+                            if tab.activeSelectionView.highlightCurrentSelection(color: tab.highlightColor, style: tab.markupStyle) {
                                 return
                             }
                         }
@@ -663,7 +663,7 @@ private struct MarkupPickerButton: View {
                         Text(style.title)
                     } action: {
                         tab.markupStyle = style
-                        _ = tab.pdfView.highlightCurrentSelection(color: tab.highlightColor, style: style)
+                        _ = tab.activeSelectionView.highlightCurrentSelection(color: tab.highlightColor, style: style)
                     }
                 }
                 Divider().padding(.vertical, 4)
@@ -678,7 +678,7 @@ private struct MarkupPickerButton: View {
                         Text(color.title)
                     } action: {
                         tab.highlightColor = color
-                        _ = tab.pdfView.highlightCurrentSelection(color: color, style: tab.markupStyle)
+                        _ = tab.activeSelectionView.highlightCurrentSelection(color: color, style: tab.markupStyle)
                     }
                 }
             }

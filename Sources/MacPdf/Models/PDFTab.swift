@@ -100,6 +100,28 @@ final class PDFTab: ObservableObject, Identifiable {
 
     private var allViews: [InteractivePDFView] { [pdfView] + (secondaryView.map { [$0] } ?? []) }
 
+    /// True while the dual view's right pane shows this same document and is the active pane.
+    /// Set by AppState; the toolbar, menus and keys then act on the second view.
+    private(set) var secondaryIsActive = false
+
+    /// The view that commands act on: the second view when its pane is active, else the main one.
+    var activeView: InteractivePDFView {
+        if secondaryIsActive, let secondary = secondaryView, secondary.window != nil { return secondary }
+        return pdfView
+    }
+
+    func setSecondaryActive(_ active: Bool) {
+        guard active != secondaryIsActive else { return }
+        secondaryIsActive = active
+        // The toolbar shows the zoom and page of the view it now acts on.
+        let view = activeView
+        scaleFactor = view.scaleFactor
+        if let page = view.currentPage {
+            let idx = document.index(for: page)
+            if idx != NSNotFound { currentPageIndex = idx }
+        }
+    }
+
     init?(url: URL) {
         guard let doc = PDFDocument(url: url) else {
             return nil
@@ -162,14 +184,21 @@ final class PDFTab: ObservableObject, Identifiable {
         view.displaysPageBreaks = settings.showPageBreaks
         view.applyReadingMode(settings.readingMode, backdrop: settings.backdropStyle.nsColor)
 
+        // Only the view that commands act on drives the zoom and page shown in the toolbar.
+        // Layout can report these mid-update; publish them on the next turn.
+        view.onScaleChanged = { [weak self, weak view] newScale in
+            Task { @MainActor in
+                guard let self, let view, view === self.activeView else { return }
+                self.scaleFactor = newScale
+            }
+        }
+        view.onPageChanged = { [weak self, weak view] newIndex in
+            Task { @MainActor in
+                guard let self, let view, view === self.activeView else { return }
+                self.currentPageIndex = newIndex
+            }
+        }
         if primary {
-            view.onScaleChanged = { [weak self] newScale in
-                // Layout can report these mid-update; publish them on the next turn.
-                Task { @MainActor in self?.scaleFactor = newScale }
-            }
-            view.onPageChanged = { [weak self] newIndex in
-                Task { @MainActor in self?.currentPageIndex = newIndex }
-            }
             view.onBecameActive = { [weak self] in
                 MainActor.assumeIsolated { self?.onPrimaryViewActivated?() }
             }
@@ -238,7 +267,7 @@ final class PDFTab: ObservableObject, Identifiable {
         }
         view.onWillJump = { [weak self, weak view] in
             MainActor.assumeIsolated {
-                guard let self, let view, view === self.pdfView else { return }
+                guard let self, let view, view === self.activeView else { return }
                 self.recordJump()
             }
         }
@@ -271,7 +300,7 @@ final class PDFTab: ObservableObject, Identifiable {
         guard index >= 0 && index < document.pageCount,
               let page = document.page(at: index) else { return }
         if recordHistory && index != currentPageIndex { recordJump() }
-        pdfView.go(to: page)
+        activeView.go(to: page)
         currentPageIndex = index
     }
 
@@ -285,9 +314,9 @@ final class PDFTab: ObservableObject, Identifiable {
 
     func goToBookmark(_ item: BookmarkItem) {
         if let dest = item.outline.destination {
-            pdfView.go(to: dest)
+            activeView.go(to: dest)
         } else if let action = item.outline.action as? PDFActionGoTo {
-            pdfView.go(to: action.destination)
+            activeView.go(to: action.destination)
         } else if let pageNum = item.pageNumber {
             goToPage(pageNum - 1)
         }
@@ -295,7 +324,7 @@ final class PDFTab: ObservableObject, Identifiable {
 
     /// Remembers the current place before a jump; the forward list is dropped.
     func recordJump() {
-        guard AppSettings.shared.keepJumpHistory, let here = pdfView.readingPosition else { return }
+        guard AppSettings.shared.keepJumpHistory, let here = activeView.readingPosition else { return }
         if let last = backStack.last, Self.isSamePlace(last, here) { return }
         backStack.append(here)
         if backStack.count > Self.historyLimit { backStack.removeFirst() }
@@ -305,13 +334,13 @@ final class PDFTab: ObservableObject, Identifiable {
 
     func goBack() {
         guard let target = backStack.popLast() else { return }
-        if let here = pdfView.readingPosition { forwardStack.append(here) }
+        if let here = activeView.readingPosition { forwardStack.append(here) }
         jump(to: target)
     }
 
     func goForward() {
         guard let target = forwardStack.popLast() else { return }
-        if let here = pdfView.readingPosition { backStack.append(here) }
+        if let here = activeView.readingPosition { backStack.append(here) }
         jump(to: target)
     }
 
@@ -320,9 +349,9 @@ final class PDFTab: ObservableObject, Identifiable {
             syncHistoryState()
             return
         }
-        pdfView.suppressJumpRecording = true
-        pdfView.go(to: PDFDestination(page: page, at: NSPoint(x: position.x, y: position.y)))
-        pdfView.suppressJumpRecording = false
+        activeView.suppressJumpRecording = true
+        activeView.go(to: PDFDestination(page: page, at: NSPoint(x: position.x, y: position.y)))
+        activeView.suppressJumpRecording = false
         currentPageIndex = position.pageIndex
         syncHistoryState()
     }
@@ -343,23 +372,23 @@ final class PDFTab: ObservableObject, Identifiable {
     }
 
     func zoomIn() {
-        pdfView.zoomToScale(pdfView.scaleFactor * 1.2)
+        activeView.zoomToScale(activeView.scaleFactor * 1.2)
     }
 
     func zoomOut() {
-        pdfView.zoomToScale(pdfView.scaleFactor / 1.2)
+        activeView.zoomToScale(activeView.scaleFactor / 1.2)
     }
 
     func zoomActualSize() {
-        pdfView.zoomToScale(1.0)
+        activeView.zoomToScale(1.0)
     }
 
     func fitPage() {
-        pdfView.fitToPage()
+        activeView.fitToPage()
     }
 
     func fitWidth() {
-        pdfView.fitToWidth()
+        activeView.fitToWidth()
     }
 
     func applySettings(_ settings: AppSettings, applyZoom: Bool) {
@@ -371,7 +400,7 @@ final class PDFTab: ObservableObject, Identifiable {
         if applyZoom {
             pdfView.pendingCustomZoomPercent = settings.customZoomPercent
             pdfView.applyZoomMode(settings.defaultZoomMode, customPercent: settings.customZoomPercent)
-            scaleFactor = pdfView.scaleFactor
+            scaleFactor = activeView.scaleFactor
         }
     }
 
@@ -410,7 +439,7 @@ final class PDFTab: ObservableObject, Identifiable {
     func clearSearch() {
         searchQuery = ""
         clearSearchHighlights()
-        pdfView.clearSelection()
+        allViews.forEach { $0.clearSelection() }
     }
 
     func clearSearchHighlights() {
@@ -418,7 +447,7 @@ final class PDFTab: ObservableObject, Identifiable {
         stopDocumentFind()
         searchResults = []
         currentSearchIndex = -1
-        pdfView.highlightedSelections = nil
+        allViews.forEach { $0.highlightedSelections = nil }
     }
 
     /// Searches in the background with PDFKit's own find, so large documents never freeze the window.
@@ -446,7 +475,7 @@ final class PDFTab: ObservableObject, Identifiable {
         stopDocumentFind()
         searchResults = []
         currentSearchIndex = -1
-        pdfView.highlightedSelections = nil
+        allViews.forEach { $0.highlightedSelections = nil }
 
         let center = NotificationCenter.default
         findObservers.append(center.addObserver(forName: .PDFDocumentDidFindMatch, object: document, queue: .main) { [weak self] note in
@@ -503,7 +532,7 @@ final class PDFTab: ObservableObject, Identifiable {
 
     func applySearchHighlights() {
         guard !searchResults.isEmpty else {
-            pdfView.highlightedSelections = nil
+            allViews.forEach { $0.highlightedSelections = nil }
             return
         }
         if highlightAllSearchMatches {
@@ -514,9 +543,9 @@ final class PDFTab: ObservableObject, Identifiable {
                     match.color = NSColor.systemYellow.withAlphaComponent(0.50)
                 }
             }
-            pdfView.highlightedSelections = searchResults
+            allViews.forEach { $0.highlightedSelections = searchResults }
         } else {
-            pdfView.highlightedSelections = nil
+            allViews.forEach { $0.highlightedSelections = nil }
         }
     }
 
@@ -536,8 +565,8 @@ final class PDFTab: ObservableObject, Identifiable {
         guard currentSearchIndex >= 0 && currentSearchIndex < searchResults.count else { return }
         applySearchHighlights()
         let match = searchResults[currentSearchIndex]
-        pdfView.setCurrentSelection(match, animate: true)
-        pdfView.go(to: match)
+        activeView.setCurrentSelection(match, animate: true)
+        activeView.go(to: match)
     }
 
     // MARK: - Pages: rotate, export, append
@@ -658,12 +687,10 @@ final class PDFTab: ObservableObject, Identifiable {
     }
 
     /// The view that holds a text selection: the split view's right side when it has one.
-    private var activeSelectionView: InteractivePDFView {
-        if let secondary = secondaryView, secondary.window != nil, secondary.currentSelection != nil,
-           pdfView.currentSelection == nil {
-            return secondary
-        }
-        return pdfView
+    var activeSelectionView: InteractivePDFView {
+        let active = activeView
+        if active.currentSelection != nil { return active }
+        return allViews.first { $0.window != nil && $0.currentSelection != nil } ?? active
     }
 
     func saveNoteEdit(session: NoteEditSession, result: NoteEditResult) {
@@ -741,10 +768,10 @@ final class PDFTab: ObservableObject, Identifiable {
 
     func jumpToAnnotation(_ item: AnnotationSummaryItem) {
         let dest = PDFDestination(page: item.page, at: NSPoint(x: item.annotation.bounds.minX, y: item.annotation.bounds.maxY + 60))
-        pdfView.go(to: dest)
+        activeView.go(to: dest)
         if item.kind == .textBox {
             DispatchQueue.main.async { [weak self] in
-                self?.pdfView.beginTextBoxEditing(item.annotation, on: item.page, isNew: false)
+                self?.activeView.beginTextBoxEditing(item.annotation, on: item.page, isNew: false)
             }
         } else if item.isEditable {
             activeNoteSession = NoteEditSession(
@@ -921,7 +948,7 @@ final class PDFTab: ObservableObject, Identifiable {
 
     /// Ends text box editing in either view, so what was typed is part of the document.
     func commitPendingEdits() {
-        pdfView.finishTextBoxEditing()
+        allViews.forEach { $0.finishTextBoxEditing() }
         secondaryView?.finishTextBoxEditing()
     }
 
