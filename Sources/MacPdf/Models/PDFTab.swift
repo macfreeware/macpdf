@@ -1028,12 +1028,21 @@ final class PDFTab: ObservableObject, Identifiable {
 
     func printDocument() {
         let printInfo = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo()
-        printInfo.isHorizontallyCentered = true
-        printInfo.isVerticallyCentered = true
+        // Each sheet is a whole paper-sized slot; PDFPrintView keeps the page inside the
+        // printer's imageable area itself, with the scale chosen in the panel.
+        printInfo.topMargin = 0
+        printInfo.bottomMargin = 0
+        printInfo.leftMargin = 0
+        printInfo.rightMargin = 0
+        printInfo.isHorizontallyCentered = false
+        printInfo.isVerticallyCentered = false
+        printInfo.scalingFactor = 1
 
-        guard let printOp = document.printOperation(for: printInfo, scalingMode: .pageScaleToFit, autoRotate: true) else {
-            return
-        }
+        let options = PrintScaleOptions()
+        let printOp = NSPrintOperation(view: PDFPrintView(document: document, options: options), printInfo: printInfo)
+        let panel = printOp.printPanel
+        panel.options = [.showsCopies, .showsPageRange, .showsPaperSize, .showsOrientation, .showsPreview]
+        panel.addAccessoryController(PrintScaleAccessory(options: options))
 
         printOp.showsPrintPanel = true
         printOp.showsProgressPanel = true

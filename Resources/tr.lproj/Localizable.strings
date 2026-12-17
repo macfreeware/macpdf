@@ -455,3 +455,11 @@
 "PDF dosyaları MacPdf ile açılsın mı?" = "PDF dosyaları MacPdf ile açılsın mı?";
 "Varsayılan Yap" = "Varsayılan Yap";
 "Şu an başka bir uygulamayla açılıyorlar. Bunu sonra Ayarlar › Genel'den de değiştirebilirsiniz." = "Şu an başka bir uygulamayla açılıyorlar. Bunu sonra Ayarlar › Genel'den de değiştirebilirsiniz.";
+
+/* Print panel: scale */
+"Otomatik Döndür" = "Otomatik Döndür";
+"Ölçek:" = "Ölçek:";
+"Ölçekleyerek Sığdır:" = "Ölçekleyerek Sığdır:";
+"Tüm Görüntüyü Yazdır" = "Tüm Görüntüyü Yazdır";
+"Tüm Kâğıdı Doldur" = "Tüm Kâğıdı Doldur";
+"Ölçek" = "Ölçek";

@@ -78,6 +78,27 @@ enum DebugHarness {
             case "back": t.goBack()
             default: break
             }
+        case "printto":   // printto:mode,percent,autoRotate,file — prints to a PDF file without the panel
+            let f = arg.split(separator: ",").map(String.init)
+            guard f.count == 4, let t = state.selectedTab else { break }
+            let options = PrintScaleOptions()
+            options.modeRaw = Int(f[0]) ?? 1
+            options.percent = Double(f[1]) ?? 100
+            options.autoRotate = f[2] == "1"
+            let info = NSPrintInfo()
+            info.paperSize = NSSize(width: 595, height: 842)   // A4
+            info.orientation = .portrait
+            for m in [\NSPrintInfo.topMargin, \.bottomMargin, \.leftMargin, \.rightMargin] { info[keyPath: m] = 0 }
+            info.jobDisposition = .save
+            info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = URL(fileURLWithPath: f[3])
+            let op = NSPrintOperation(view: PDFPrintView(document: t.document, options: options), printInfo: info)
+            op.showsPrintPanel = false
+            op.showsProgressPanel = false
+            print("[harness] printed", op.run(), f[3])
+            let acc = PrintScaleAccessory(options: options)
+            _ = acc.view
+            for k in acc.keyPathsForValuesAffectingPreview() { print("[harness] kvo", k, acc.value(forKeyPath: k) ?? "nil") }
+            print("[harness] summary", acc.localizedSummaryItems())
         case "views":   // zoom and page of every view, and what the toolbar shows
             for t in state.tabs {
                 func desc(_ v: InteractivePDFView?) -> String {

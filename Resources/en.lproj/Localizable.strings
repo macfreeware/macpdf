@@ -455,3 +455,11 @@
 "PDF dosyaları MacPdf ile açılsın mı?" = "Open PDF files with MacPdf?";
 "Varsayılan Yap" = "Make Default";
 "Şu an başka bir uygulamayla açılıyorlar. Bunu sonra Ayarlar › Genel'den de değiştirebilirsiniz." = "They open in another app now. You can also change this later in Settings › General.";
+
+/* Print panel: scale */
+"Otomatik Döndür" = "Auto Rotate";
+"Ölçek:" = "Scale:";
+"Ölçekleyerek Sığdır:" = "Scale to Fit:";
+"Tüm Görüntüyü Yazdır" = "Print Entire Image";
+"Tüm Kâğıdı Doldur" = "Fill Entire Paper";
+"Ölçek" = "Scale";
