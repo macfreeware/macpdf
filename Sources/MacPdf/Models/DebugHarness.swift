@@ -132,6 +132,18 @@ enum DebugHarness {
                 NSApp.postEvent(ev(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k)), atStart: false)
             }
             NSApp.postEvent(ev(.leftMouseUp, b), atStart: false)
+        case "hover":   // hover:x,y in page points; then "cursor" prints which cursor is shown
+            let f = arg.split(separator: ",").compactMap { Double($0) }
+            guard f.count == 2, let t = state.selectedTab, let win = t.activeView.window,
+                  let page = t.activeView.currentPage else { break }
+            let v = t.activeView
+            let p = v.convert(v.convert(NSPoint(x: f[0], y: f[1]), from: page), to: nil)
+            v.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: p, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+            let c = NSCursor.current
+            print("[harness] cursor", c == .iBeam ? "iBeam" : c == .openHand ? "openHand" : c == .arrow ? "arrow" : "other",
+                  "tool", t.activeTool.rawValue)
         case "selection":
             let text = state.selectedTab?.activeView.currentSelection?.string ?? ""
             print("[harness] selection", text.count, "chars:", text.prefix(120).replacingOccurrences(of: "\n", with: " | "))

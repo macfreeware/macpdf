@@ -906,6 +906,14 @@ final class InteractivePDFView: PDFView {
         super.mouseDown(with: event)
     }
 
+    // PDFKit shows the I-beam over text; with the hand tool (or space held) the hand stays.
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        if (activeTool == .pan || isSpaceKeyHeld) && !isLeftPanning {
+            NSCursor.openHand.set()
+        }
+    }
+
     override func mouseUp(with event: NSEvent) {
         super.mouseUp(with: event)
 

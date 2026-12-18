@@ -337,7 +337,7 @@ struct ToolbarView: View {
                     isActive: tab.activeTool == .zoom,
                     help: "\(AnnotationTool.zoom.title) (⌥⌘6) — \(AnnotationTool.zoom.hint)"
                 ) {
-                    tab.activeTool = tab.activeTool == .zoom ? .pan : .zoom
+                    tab.activeTool = tab.activeTool == .zoom ? AppSettings.shared.nonZoomDefaultTool : .zoom
                 }
             }
             .fixedSize()

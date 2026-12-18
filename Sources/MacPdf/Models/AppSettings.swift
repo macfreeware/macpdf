@@ -233,7 +233,8 @@ final class AppSettings: ObservableObject {
         displayLayout = value(Keys.displayLayout, PDFDisplayLayout.singleContinuous)
         showPageBreaks = flag(Keys.showPageBreaks, true)
         backdropStyle = value(Keys.backdropStyle, PageBackdropStyle.system)
-        defaultTool = value(Keys.defaultTool, AnnotationTool.pan)
+        // Text selection: a drag on text selects it, a drag on the page margin pans.
+        defaultTool = value(Keys.defaultTool, AnnotationTool.select)
         defaultHighlightColor = value(Keys.defaultHighlightColor, HighlightColor.yellow)
         defaultMarkupStyle = value(Keys.defaultMarkupStyle, MarkupStyle.highlight)
         autoOpenSidebar = flag(Keys.autoOpenSidebar, true)
@@ -287,13 +288,16 @@ final class AppSettings: ObservableObject {
         toolbarIconScale = 1.0
     }
 
+    /// The tool to go back to when the zoom tool is turned off.
+    var nonZoomDefaultTool: AnnotationTool { defaultTool == .zoom ? .select : defaultTool }
+
     func resetToDefaults() {
         defaultZoomMode = .actualSize
         customZoomPercent = 100.0
         displayLayout = .singleContinuous
         showPageBreaks = true
         backdropStyle = .system
-        defaultTool = .pan
+        defaultTool = .select
         defaultHighlightColor = .yellow
         defaultMarkupStyle = .highlight
         autoOpenSidebar = true
