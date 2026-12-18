@@ -122,6 +122,7 @@ scripts/build_app.sh              # build/MacPdf.app
 scripts/build_app.sh --universal  # Apple Silicon + Intel
 scripts/build_app.sh --install    # copies it to /Applications
 scripts/build_app.sh --zip        # build/release/MacPdf.zip and its SHA-256 file
+scripts/build_app.sh --universal --install  # options can be combined
 swift test                        # unit tests
 ```
 

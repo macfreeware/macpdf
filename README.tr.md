@@ -122,6 +122,7 @@ scripts/build_app.sh              # build/MacPdf.app
 scripts/build_app.sh --universal  # Apple Silicon + Intel
 scripts/build_app.sh --install    # /Applications'a kopyalar
 scripts/build_app.sh --zip        # build/release/MacPdf.zip ve SHA-256 dosyası
+scripts/build_app.sh --universal --install  # seçenekler birleştirilebilir
 swift test                        # birim testleri
 ```
 
