@@ -367,8 +367,8 @@ final class InteractivePDFView: PDFView {
                     if findEditableAnnotation(at: pt, on: page) != nil || findLinkAnnotation(at: pt, on: page) != nil {
                         shouldPan = false
                     } else {
-                        let charIdx = page.characterIndex(at: pt)
-                        shouldPan = (charIdx == NSNotFound)
+                        // Gaps between words, lines and table cells select too; only the margins pan.
+                        shouldPan = !Self.isInTextArea(pt, on: page)
                     }
                 } else {
                     shouldPan = true
@@ -450,6 +450,29 @@ final class InteractivePDFView: PDFView {
         default:
             return event
         }
+    }
+
+    /// The area a page's text covers (in page space), kept per page; nil when it has no text.
+    private static let textAreaCache = NSMapTable<PDFPage, NSValue>.weakToStrongObjects()
+
+    /// True when a drag that starts at this point should select text rather than pan:
+    /// on a character, or anywhere inside the block of text, gaps and table cells included.
+    static func isInTextArea(_ pagePoint: NSPoint, on page: PDFPage) -> Bool {
+        if page.characterIndex(at: pagePoint) != NSNotFound { return true }
+        let area: NSRect
+        if let cached = textAreaCache.object(forKey: page) {
+            area = cached.rectValue
+        } else {
+            let box = page.bounds(for: .cropBox)
+            var found = NSRect.null
+            if page.numberOfCharacters > 0, let all = page.selection(for: box) {
+                found = all.bounds(for: page)
+            }
+            area = found
+            textAreaCache.setObject(NSValue(rect: found), forKey: page)
+        }
+        guard !area.isNull, !area.isEmpty else { return false }
+        return area.insetBy(dx: -8, dy: -8).contains(pagePoint)
     }
 
     private func updateCursorForCurrentTool() {

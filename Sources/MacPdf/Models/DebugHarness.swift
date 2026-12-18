@@ -99,6 +99,42 @@ enum DebugHarness {
             _ = acc.view
             for k in acc.keyPathsForValuesAffectingPreview() { print("[harness] kvo", k, acc.value(forKeyPath: k) ?? "nil") }
             print("[harness] summary", acc.localizedSummaryItems())
+        case "textarea":   // share of a page where a Select-tool drag selects instead of panning
+            guard let t = state.selectedTab, let page = t.document.page(at: (Int(arg) ?? 1) - 1) else { break }
+            let b = page.bounds(for: .cropBox)
+            var chars = 0, area = 0, total = 0
+            for y in stride(from: b.minY, to: b.maxY, by: 6) {
+                for x in stride(from: b.minX, to: b.maxX, by: 6) {
+                    let p = NSPoint(x: x, y: y)
+                    total += 1
+                    if page.characterIndex(at: p) != NSNotFound { chars += 1 }
+                    if InteractivePDFView.isInTextArea(p, on: page) { area += 1 }
+                }
+            }
+            print("[harness] textarea page", arg, "on-char", chars * 100 / max(total, 1), "% selects", area * 100 / max(total, 1), "%")
+        case "drag":   // drag:x1,y1,x2,y2 in page points on the current page; prints the selection
+            let f = arg.split(separator: ",").compactMap { Double($0) }
+            guard f.count == 4, let t = state.selectedTab, let win = t.activeView.window else { break }
+            let v = t.activeView
+            guard let page = v.currentPage else { break }
+            func winPoint(_ x: Double, _ y: Double) -> NSPoint {
+                v.convert(v.convert(NSPoint(x: x, y: y), from: page), to: nil)
+            }
+            v.clearSelection()
+            let a = winPoint(f[0], f[1]), b = winPoint(f[2], f[3])
+            func ev(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            NSApp.postEvent(ev(.leftMouseDown, a), atStart: false)
+            for i in 1...10 {
+                let k = Double(i) / 10
+                NSApp.postEvent(ev(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k)), atStart: false)
+            }
+            NSApp.postEvent(ev(.leftMouseUp, b), atStart: false)
+        case "selection":
+            let text = state.selectedTab?.activeView.currentSelection?.string ?? ""
+            print("[harness] selection", text.count, "chars:", text.prefix(120).replacingOccurrences(of: "\n", with: " | "))
         case "views":   // zoom and page of every view, and what the toolbar shows
             for t in state.tabs {
                 func desc(_ v: InteractivePDFView?) -> String {
