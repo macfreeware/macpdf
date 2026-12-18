@@ -16,7 +16,10 @@ python3 -I - "$OUT" Resources <<'EOF'
 import glob, json, os, plistlib, re, subprocess, sys
 out, res = sys.argv[1], sys.argv[2]
 keys = set()
-for f in glob.glob(os.path.join(out, "*.stringsdata")):
+# Newer toolchains write them into the build folder instead of the folder asked for.
+found = glob.glob(os.path.join(out, "*.stringsdata")) + \
+    glob.glob(".build/strings/**/*.stringsdata", recursive=True)
+for f in found:
     for entries in json.load(open(f)).get("tables", {}).values():
         keys.update(e["key"] for e in entries)
 keys = {k for k in keys if re.search(r"[A-Za-zçğıöşüÇĞİÖŞÜ]{2,}", k)}
