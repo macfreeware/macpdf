@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import PDFKit
 import SwiftUI
 
 /// Development aid: `MACPDF_SCRIPT="split;wait;shot:dual"` runs steps one second apart and draws the
@@ -144,6 +145,34 @@ enum DebugHarness {
             let c = NSCursor.current
             print("[harness] cursor", c == .iBeam ? "iBeam" : c == .openHand ? "openHand" : c == .arrow ? "arrow" : "other",
                   "tool", t.activeTool.rawValue)
+        case "clicksel":   // clicksel:x,y in page points on the current page: word and line there
+            let f = arg.split(separator: ",").compactMap { Double($0) }
+            guard f.count == 2, let page = state.selectedTab?.activeView.currentPage else { break }
+            let pt = NSPoint(x: f[0], y: f[1])
+            let idx = InteractivePDFView.nearestCharacterIndex(to: pt, on: page) ?? -1
+            let r = idx >= 0 ? page.selection(for: NSRange(location: idx, length: 1))?.bounds(for: page) ?? .zero : .zero
+            print("[harness] clicksel", pt, "idx", idx, r, "word:",
+                  (InteractivePDFView.clickSelection(at: pt, on: page, line: false)?.string ?? "nil").debugDescription,
+                  "line:", (InteractivePDFView.clickSelection(at: pt, on: page, line: true)?.string ?? "nil").debugDescription,
+                  "pageIndex", state.selectedTab?.document.index(for: page) ?? -1)
+        case "dblclick":   // dblclick:x,y in page points: posts a real double click there
+            let f = arg.split(separator: ",").compactMap { Double($0) }
+            guard f.count == 2, let t = state.selectedTab, let win = t.activeView.window,
+                  let page = t.activeView.currentPage else { break }
+            let v = t.activeView
+            let p = v.convert(v.convert(NSPoint(x: f[0], y: f[1]), from: page), to: nil)
+            for (type, n) in [(NSEvent.EventType.leftMouseDown, 1), (.leftMouseUp, 1), (.leftMouseDown, 2), (.leftMouseUp, 2)] {
+                NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: n, pressure: 1)!, atStart: false)
+            }
+        case "charstate":   // how many characters of the current page have no place (infinite box)
+            guard let page = state.selectedTab?.activeView.currentPage else { break }
+            var bad = 0
+            for i in 0..<page.numberOfCharacters {
+                let r = page.selection(for: NSRange(location: i, length: 1))?.bounds(for: page) ?? .null
+                if r.isNull || r.isInfinite || !r.origin.x.isFinite { bad += 1 }
+            }
+            print("[harness] charstate bad", bad, "of", page.numberOfCharacters, "arg", arg)
         case "selection":
             let text = state.selectedTab?.activeView.currentSelection?.string ?? ""
             print("[harness] selection", text.count, "chars:", text.prefix(120).replacingOccurrences(of: "\n", with: " | "))

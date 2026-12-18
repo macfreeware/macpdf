@@ -62,6 +62,11 @@ final class InteractivePDFView: PDFView {
     // Region snapshot
     private var marqueeView: NSView?
     private var marqueeStart: NSPoint?
+    /// Where a text-selection drag began; MacPdf works out the selection itself while dragging.
+    private var selectDragStart: (page: PDFPage, point: NSPoint)?
+    private var didSelectDrag = false
+    /// A double or triple click was handled here; its button release is not PDFKit's either.
+    private var swallowSelectMouseUp = false
 
     // Moving a text box
     private var movingTextBox: (annotation: PDFAnnotation, page: PDFPage, original: NSRect, grab: NSPoint)?
@@ -377,6 +382,33 @@ final class InteractivePDFView: PDFView {
                 shouldPan = false
             }
 
+            // Text selection is worked out here rather than by PDFKit: its own drag stops short in some
+            // tables and drags an existing selection away. A double click selects the word, a triple
+            // click the line; shift-click (extend) stays with PDFKit.
+            if !shouldPan, activeTool == .select || activeTool == .markup, event.clickCount >= 2,
+               event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty,
+               let page = hitPage, let pt = hitPagePoint,
+               findEditableAnnotation(at: pt, on: page) == nil, findLinkAnnotation(at: pt, on: page) == nil {
+                if win.firstResponder !== self { win.makeFirstResponder(self) }
+                selectDragStart = nil
+                let picked = Self.clickSelection(at: pt, on: page, line: event.clickCount > 2)
+                setCurrentSelection(picked, animate: false)
+                if activeTool == .markup { markCurrentSelectionIfAny() }
+                swallowSelectMouseUp = true
+                return nil
+            }
+            if !shouldPan, activeTool == .select || activeTool == .markup,
+               event.clickCount == 1,
+               event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty,
+               let page = hitPage, let pt = hitPagePoint,
+               findEditableAnnotation(at: pt, on: page) == nil, findLinkAnnotation(at: pt, on: page) == nil {
+                if win.firstResponder !== self { win.makeFirstResponder(self) }
+                selectDragStart = (page, pt)
+                didSelectDrag = false
+                clearSelection()
+                return nil
+            }
+
             guard shouldPan else { return event }
 
             // Make PDFView first responder so keyboard shortcuts work smoothly
@@ -392,6 +424,17 @@ final class InteractivePDFView: PDFView {
             return nil
 
         case .leftMouseDragged:
+            if let start = selectDragStart {
+                let viewPoint = convert(event.locationInWindow, from: nil)
+                if let page = page(for: viewPoint, nearest: true) {
+                    didSelectDrag = true
+                    setCurrentSelection(Self.dragSelection(from: start.page, at: start.point,
+                                                           to: page, at: convert(viewPoint, to: page)),
+                                        animate: false)
+                }
+                documentView?.autoscroll(with: event)
+                return nil
+            }
             if marqueeStart != nil {
                 updateMarquee(to: convert(event.locationInWindow, from: nil))
                 return nil
@@ -415,6 +458,16 @@ final class InteractivePDFView: PDFView {
             return nil
 
         case .leftMouseUp:
+            if swallowSelectMouseUp {
+                swallowSelectMouseUp = false
+                return nil
+            }
+            if selectDragStart != nil {
+                selectDragStart = nil
+                if didSelectDrag, activeTool == .markup { markCurrentSelectionIfAny() }
+                didSelectDrag = false
+                return nil
+            }
             if marqueeStart != nil {
                 finishMarquee(at: convert(event.locationInWindow, from: nil))
                 return nil
@@ -453,7 +506,7 @@ final class InteractivePDFView: PDFView {
     }
 
     /// The area a page's text covers (in page space), kept per page; nil when it has no text.
-    private static let textAreaCache = NSMapTable<PDFPage, NSValue>.weakToStrongObjects()
+    private static let textAreaCache = NSMapTable<PDFPage, NSValue>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
 
     /// True when a drag that starts at this point should select text rather than pan:
     /// on a character, or anywhere inside the block of text, gaps and table cells included.
@@ -917,13 +970,178 @@ final class InteractivePDFView: PDFView {
     override func mouseUp(with event: NSEvent) {
         super.mouseUp(with: event)
 
-        if activeTool == .markup {
-            if let selection = currentSelection,
-               let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !text.isEmpty {
-                markSelection(selection, color: highlightColor, style: markupStyle)
-            }
+        if activeTool == .markup { markCurrentSelectionIfAny() }
+    }
+
+    private func markCurrentSelectionIfAny() {
+        if let selection = currentSelection,
+           let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !text.isEmpty {
+            markSelection(selection, color: highlightColor, style: markupStyle)
         }
+    }
+
+    // MARK: - Text selection geometry
+    //
+    // PDFKit keeps two numberings of a page's characters. The one behind characterIndex(at:) and
+    // characterBounds(at:) follows the glyphs on the page and is reliable. The one behind
+    // selection(for: NSRange) and page.string can lose the places of most characters, for example
+    // in tables once an accessibility client (VoiceOver, automation tools) has read the page;
+    // PDFKit's own drag, word and line selection then stop short. So characters are found by
+    // their places, and selections are made from rectangles, which work either way.
+
+    /// A character's box on the page, by the glyph numbering; nil when it has no visible place.
+    private static func glyphBox(_ index: Int, on page: PDFPage) -> NSRect? {
+        let r = page.characterBounds(at: index)
+        guard r.width > 0, r.height > 0, r.origin.x.isFinite, r.origin.y.isFinite else { return nil }
+        return r
+    }
+
+    private final class GlyphBoxes {
+        let boxes: [NSRect?]
+        let lineHeight: CGFloat
+        init(_ boxes: [NSRect?]) {
+            self.boxes = boxes
+            let heights = boxes.compactMap { $0?.height }.sorted()
+            lineHeight = heights.isEmpty ? 10 : heights[heights.count / 2]
+        }
+    }
+    private static let glyphBoxCache = NSMapTable<PDFPage, GlyphBoxes>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+
+    private static func glyphBoxes(on page: PDFPage) -> GlyphBoxes {
+        if let cached = glyphBoxCache.object(forKey: page) { return cached }
+        let boxes = GlyphBoxes((0..<page.numberOfCharacters).map { glyphBox($0, on: page) })
+        glyphBoxCache.setObject(boxes, forKey: page)
+        return boxes
+    }
+
+    /// The character under the point, or else the nearest one, preferring the same line
+    /// (glyph numbering).
+    static func nearestCharacterIndex(to point: NSPoint, on page: PDFPage) -> Int? {
+        let hit = page.characterIndex(at: point)
+        if hit != NSNotFound, glyphBox(hit, on: page) != nil { return hit }
+        let glyphs = glyphBoxes(on: page)
+        var best: Int?
+        var bestScore = CGFloat.greatestFiniteMagnitude
+        for (i, box) in glyphs.boxes.enumerated() {
+            guard let r = box, r.height <= 2 * glyphs.lineHeight else { continue }
+            let dx = max(0, r.minX - point.x, point.x - r.maxX)
+            let dy = max(0, r.minY - point.y, point.y - r.maxY)
+            let score = dx + 4 * dy
+            if score < bestScore { bestScore = score; best = i }
+        }
+        return best
+    }
+
+    /// The line band (bottom and top) and the character box at a point.
+    private static func lineBox(at point: NSPoint, on page: PDFPage) -> NSRect {
+        if let i = nearestCharacterIndex(to: point, on: page), let r = glyphBox(i, on: page) { return r }
+        let h = glyphBoxes(on: page).lineHeight
+        return NSRect(x: point.x, y: point.y - h / 2, width: 0, height: h)
+    }
+
+    private static func rectSelection(_ rect: NSRect, on page: PDFPage) -> PDFSelection? {
+        guard rect.width > 0, rect.height > 0, let sel = page.selection(for: rect),
+              let text = sel.string, !text.isEmpty else { return nil }
+        return sel
+    }
+
+    /// The text between two points, whichever comes first. PDFKit's reading-order selection is
+    /// used when it reaches both ends; otherwise the lines between are taken whole, as Skim does
+    /// in tables: the rest of the first line, the lines between, and the start of the last one.
+    static func dragSelection(from startPage: PDFPage, at startPoint: NSPoint,
+                              to endPage: PDFPage, at endPoint: NSPoint) -> PDFSelection? {
+        guard let doc = startPage.document else { return nil }
+        var (pageA, ptA, pageB, ptB) = (startPage, startPoint, endPage, endPoint)
+        let ia = doc.index(for: pageA), ib = doc.index(for: pageB)
+        let boxA0 = lineBox(at: ptA, on: pageA), boxB0 = lineBox(at: ptB, on: pageB)
+        // Top-to-bottom order: earlier page first; on one page the higher line (PDF y grows up).
+        let swap = ia > ib || (ia == ib && (boxB0.midY > boxA0.maxY || (boxB0.midY >= boxA0.minY && ptB.x < ptA.x)))
+        if swap { (pageA, ptA, pageB, ptB) = (pageB, ptB, pageA, ptA) }
+        let boxA = swap ? boxB0 : boxA0, boxB = swap ? boxA0 : boxB0
+
+        let flow = pageA === pageB
+            ? pageA.selection(from: ptA, to: ptB)
+            : doc.selection(from: pageA, at: ptA, to: pageB, at: ptB)
+        if let flow, reaches(flow, boxA, on: pageA), reaches(flow, boxB, on: pageB) { return flow }
+
+        // Line bands (rectangles work in every case).
+        let result = PDFSelection(document: doc)
+        var any = false
+        func take(_ rect: NSRect, _ page: PDFPage) {
+            if let sel = rectSelection(rect, on: page) { result.add(sel); any = true }
+        }
+        let pad: CGFloat = 1
+        if pageA === pageB {
+            let page = pageA, box = page.bounds(for: .cropBox)
+            if boxB.maxY > boxA.minY + boxA.height / 2 {   // one line
+                take(NSRect(x: min(boxA.minX, boxB.minX), y: min(boxA.minY, boxB.minY) + pad,
+                            width: abs(max(boxA.maxX, boxB.maxX) - min(boxA.minX, boxB.minX)),
+                            height: max(boxA.maxY, boxB.maxY) - min(boxA.minY, boxB.minY) - 2 * pad), page)
+            } else {
+                take(NSRect(x: boxA.minX, y: boxA.minY + pad, width: box.maxX - boxA.minX, height: boxA.height - 2 * pad), page)
+                take(NSRect(x: box.minX, y: boxB.maxY, width: box.width, height: max(0, boxA.minY - boxB.maxY)), page)
+                take(NSRect(x: box.minX, y: boxB.minY + pad, width: boxB.maxX - box.minX, height: boxB.height - 2 * pad), page)
+            }
+        } else {
+            let first = pageA.bounds(for: .cropBox), last = pageB.bounds(for: .cropBox)
+            take(NSRect(x: boxA.minX, y: boxA.minY + pad, width: first.maxX - boxA.minX, height: boxA.height - 2 * pad), pageA)
+            take(NSRect(x: first.minX, y: first.minY, width: first.width, height: boxA.minY - first.minY), pageA)
+            let from = doc.index(for: pageA) + 1, to = doc.index(for: pageB)
+            if from < to {
+                for i in from..<to { if let p = doc.page(at: i) { take(p.bounds(for: .cropBox), p) } }
+            }
+            take(NSRect(x: last.minX, y: boxB.maxY, width: last.width, height: last.maxY - boxB.maxY), pageB)
+            take(NSRect(x: last.minX, y: boxB.minY + pad, width: boxB.maxX - last.minX, height: boxB.height - 2 * pad), pageB)
+        }
+        return any ? result : flow
+    }
+
+    /// Whether a selection covers the line of a character box on that page.
+    private static func reaches(_ selection: PDFSelection, _ box: NSRect, on page: PDFPage) -> Bool {
+        guard selection.pages.contains(where: { $0 === page }) else { return false }
+        let b = selection.bounds(for: page)
+        guard b.origin.x.isFinite, b.origin.y.isFinite, !b.isEmpty else { return false }
+        return b.minY <= box.midY + 1 && b.maxY >= box.midY - 1
+    }
+
+    /// The word (or line) at a double (or triple) click, found from the characters' places and
+    /// selected as a rectangle.
+    static func clickSelection(at point: NSPoint, on page: PDFPage, line: Bool) -> PDFSelection? {
+        guard let idx = nearestCharacterIndex(to: point, on: page), let anchor = glyphBox(idx, on: page) else { return nil }
+        func onLine(_ r: NSRect) -> Bool {
+            let overlap = min(r.maxY, anchor.maxY) - max(r.minY, anchor.minY)
+            return overlap > 0.5 * min(r.height, anchor.height)
+        }
+        // The glyphs of this line, left to right (their numbering need not follow the line).
+        let row = glyphBoxes(on: page).boxes.compactMap { $0 }.filter(onLine).sorted { $0.minX < $1.minX }
+        guard let at = row.firstIndex(where: { $0 == anchor }) ?? row.firstIndex(where: { $0.intersects(anchor) }) else { return nil }
+        // A glyph's text, read through its own box (works in every case); blanks read as "".
+        func glyphText(_ r: NSRect) -> String {
+            if let t = rectSelection(r.insetBy(dx: r.width * 0.1, dy: r.height * 0.1), on: page)?.string, !t.isEmpty { return t }
+            // Small marks (a full stop) can miss the narrowed box; the whole box finds them.
+            let t = rectSelection(r, on: page)?.string ?? ""
+            return t.count == 1 ? t : ""
+        }
+        let wordBreaks = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;:!?()[]{}\"'“”‘’<>/|"))
+        func isBlank(_ r: NSRect) -> Bool { glyphText(r).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        // A word ends at a blank or punctuation; a line (in a table: a cell) at a wide blank,
+        // which is how column gaps come out, or at a gap with no glyph in it.
+        func breaks(_ r: NSRect) -> Bool {
+            if line { return r.width > 1.2 * anchor.height && isBlank(r) }
+            let t = glyphText(r)
+            // An unreadable very narrow glyph is a small mark such as the dot in "3.3VD", not a space.
+            if t.isEmpty { return r.width >= 0.3 * anchor.height }
+            return t.unicodeScalars.allSatisfy { wordBreaks.contains($0) }
+        }
+        if !line, breaks(anchor) { return nil }
+        let maxGap = line ? anchor.height : 0.15 * anchor.height
+        var lo = at, hi = at
+        while lo > 0, row[lo].minX - row[lo - 1].maxX < maxGap, !breaks(row[lo - 1]) { lo -= 1 }
+        while hi + 1 < row.count, row[hi + 1].minX - row[hi].maxX < maxGap, !breaks(row[hi + 1]) { hi += 1 }
+        let area = row[lo...hi].reduce(NSRect.null) { $0.union($1) }
+        guard let sel = rectSelection(area.insetBy(dx: 0.5, dy: area.height * 0.25), on: page) else { return nil }
+        return sel
     }
 
     private func findEditableAnnotation(at pagePoint: NSPoint, on page: PDFPage) -> PDFAnnotation? {
