@@ -70,6 +70,7 @@ Karanlıkta gözü daha az yoran gece okuma modu (⌥⌘N), koyu görünümle bi
 - Altı renkte fosforlu kalem, altını çizme ve üstünü çizme; biçim ve renk tek bir açılır düğmeden seçilir
 - Yapışkan notlar ve doğrudan sayfanın üzerinde yazılan **metin kutuları**; boyut ve renk küçük bir çubuktan seçilir. Notlar ve kutular sürüklenerek taşınır, metin her yakınlaştırmada keskin kalır
 - **Bölge kopyalama:** bir şemayı ya da tabloyu çerçeveleyin, 300 dpi resim olarak panoya kopyalanır
+- **İçerik silme:** Sil aracıyla yazı, resim, şekil ya da işaretleri seçin (tıklayın veya alanı çerçeveleyin) ve ⌫ tuşuna basın; ya da metni seçip ⌫ ile silin. Silinen, sayfanın içeriğinden çıkar, yalnızca üstü örtülmez; ⌘Z ile geri alın, ⌘S ile kaydedin
 - Her değişiklik geri alınabilir (⌘Z) ve PDF'e yalnızca kaydettiğinizde (⌘S) yazılır
 - Belgedeki tüm not ve işaretlerin listesi
 
@@ -140,7 +141,8 @@ swift test                        # birim testleri
 | ⌘[ / ⌘] | Önceki / sonraki konum |
 | ⌥⌘B | Kenar çubuğu |
 | ⌘F / ⌘G | Ara / sonrakini bul |
-| ⌥⌘0 … ⌥⌘6 | Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır |
+| ⌥⌘0 … ⌥⌘7 | Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır, Sil |
+| ⌫ | Seçili metni ya da Sil aracıyla seçilenleri siler |
 | ⇧⌘H / ⇧⌘U / ⇧⌘X | Seçimi fosforlu işaretle / altını çiz / üstünü çiz |
 | ⌘L / ⌘R | Sayfayı sola / sağa döndür |
 | ⌥⌘N | Sonraki okuma modu |

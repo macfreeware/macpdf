@@ -265,6 +265,9 @@ final class PDFTab: ObservableObject, Identifiable {
         view.onRotatePage = { [weak self] page, degrees in
             MainActor.assumeIsolated { self?.rotate(page, by: degrees) }
         }
+        view.onDelete = { [weak self] deletions in
+            MainActor.assumeIsolated { self?.delete(deletions) }
+        }
         view.onWillJump = { [weak self, weak view] in
             MainActor.assumeIsolated {
                 guard let self, let view, view === self.activeView else { return }
@@ -667,6 +670,125 @@ final class PDFTab: ObservableObject, Identifiable {
             target.insertPages(pages, at: start)
         }
         pagesChanged()
+    }
+
+    // MARK: - Deleting text, pictures and shapes
+
+    /// Deletes what is selected in the active view: things picked with the Delete tool, or text.
+    func deleteSelection() {
+        if !activeSelectionView.deleteSelection() {
+            activeTool = .erase
+            onStatusMessage?(AnnotationTool.erase.hint)
+        }
+    }
+
+    /// One page as it was and as it is after a deletion. The page itself changes only when
+    /// something drawn on it went; annotations are taken off either way.
+    private struct PageChange {
+        let old: PDFPage
+        let new: PDFPage
+        let removed: [PDFAnnotation]
+    }
+
+    private func delete(_ deletions: [PageDeletion]) {
+        commitPendingEdits()
+        let touchesPages = deletions.contains { !$0.elements.isEmpty }
+        if touchesPages, !(document.allowsDocumentChanges && document.allowsDocumentAssembly) {
+            presentError(message: String(localized: "Bu PDF'in izinleri içeriğinin değiştirilmesine kapalı."),
+                         detail: String(localized: "Belgeyi hazırlayan kişi düzenlemeyi kısıtlamış; yazı ve resimler silinemez."))
+            return
+        }
+        // Text over a scanned page is an unseen layer: deleting it would change nothing in view.
+        if touchesPages, deletions.allSatisfy({ d in
+            d.annotations.isEmpty && d.elements.allSatisfy { d.content?.elements[$0].isInvisible ?? false }
+        }) {
+            onStatusMessage?(String(localized: "Bu yazı taranmış bir resmin parçası; ayrı olarak silinemez"))
+            return
+        }
+        var changes: [PageChange] = []
+        for deletion in deletions {
+            if deletion.elements.isEmpty {
+                guard !deletion.annotations.isEmpty else { continue }
+                changes.append(PageChange(old: deletion.page, new: deletion.page, removed: deletion.annotations))
+            } else if let page = deletion.content?.page(removing: deletion.elements) {
+                changes.append(PageChange(old: deletion.page, new: page, removed: deletion.annotations))
+            } else {
+                changes = []
+                break
+            }
+        }
+        guard !changes.isEmpty else {
+            onStatusMessage?(String(localized: "Seçilen içerik bu sayfadan silinemedi"))
+            return
+        }
+        apply(changes, undoing: false)
+        onStatusMessage?(String(localized: "Silindi • Geri almak için ⌘Z, dosyaya yazmak için ⌘S"))
+    }
+
+    private func apply(_ changes: [PageChange], undoing: Bool) {
+        allViews.forEach { $0.objectSelection.clear(); $0.clearSelection() }
+        // Found matches point at the page that goes away.
+        let swapped = changes.filter { $0.old !== $0.new }
+        if !swapped.isEmpty { clearSearchHighlights() }
+        for change in changes {
+            if !undoing { change.removed.forEach(change.old.removeAnnotation) }
+            if change.old !== change.new {
+                undoing ? replace(change.new, with: change.old) : replace(change.old, with: change.new)
+            }
+            if undoing { change.removed.forEach(change.old.addAnnotation) }
+            redraw(undoing ? change.old : change.new)
+        }
+        undoManager.registerUndo(withTarget: self) { target in
+            target.apply(changes, undoing: !undoing)
+        }
+        if swapped.isEmpty { refreshAnnotationsState(markDirty: true) } else { pagesChanged() }
+    }
+
+    /// Puts another version of a page in its place; annotations, bookmarks, links and the
+    /// scroll position stay.
+    private func replace(_ old: PDFPage, with new: PDFPage) {
+        let index = document.index(for: old)
+        guard index != NSNotFound else { return }
+        let places = allViews.map { ($0, $0.documentView?.enclosingScrollView?.contentView.bounds.origin) }
+
+        for annotation in old.annotations {
+            old.removeAnnotation(annotation)
+            new.addAnnotation(annotation)
+        }
+        new.rotation = old.rotation
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        document.insert(new, at: index)
+        func moved(_ destination: PDFDestination?) -> PDFDestination? {
+            guard let destination, destination.page === old else { return nil }
+            let copy = PDFDestination(page: new, at: destination.point)
+            copy.zoom = destination.zoom
+            return copy
+        }
+        func fix(_ outline: PDFOutline) {
+            if let there = moved(outline.destination) { outline.destination = there }
+            for i in 0..<outline.numberOfChildren { if let child = outline.child(at: i) { fix(child) } }
+        }
+        if let root = document.outlineRoot { fix(root) }
+        for i in 0..<document.pageCount {
+            for link in document.page(at: i)?.annotations ?? [] where link.type == "Link" {
+                if let there = moved((link.action as? PDFActionGoTo)?.destination ?? link.destination) {
+                    link.action = PDFActionGoTo(destination: there)
+                }
+            }
+        }
+        document.removePage(at: index + 1)
+        func scrollBack() {
+            for (view, origin) in places {
+                guard let origin, let scroll = view.documentView?.enclosingScrollView else { continue }
+                scroll.contentView.scroll(to: origin)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+        }
+        allViews.forEach { $0.layoutDocumentView() }
+        scrollBack()
+        CATransaction.commit()
+        DispatchQueue.main.async { scrollBack() }
     }
 
     private func pagesChanged() {

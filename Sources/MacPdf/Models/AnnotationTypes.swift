@@ -10,6 +10,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
     case textBox
     case snapshot
     case zoom
+    case erase
 
     var id: String { rawValue }
 
@@ -22,6 +23,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .textBox: return String(localized: "Metin")
         case .snapshot: return String(localized: "Bölge")
         case .zoom: return String(localized: "Yakınlaştır")
+        case .erase: return String(localized: "Sil")
         }
     }
 
@@ -34,6 +36,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .textBox: return "character.textbox"
         case .snapshot: return "camera.viewfinder"
         case .zoom: return "arrow.up.left.and.down.right.magnifyingglass"
+        case .erase: return "eraser"
         }
     }
 
@@ -47,6 +50,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .textBox: return "4"
         case .snapshot: return "5"
         case .zoom: return "6"
+        case .erase: return "7"
         }
     }
 
@@ -59,6 +63,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .textBox: return String(localized: "Metin kutusu: Yazı eklemek istediğiniz yere tıklayın • Var olan kutuyu sürükleyerek taşıyın")
         case .snapshot: return String(localized: "Bölge kopyalama: Bir alanı fareyle çerçeveleyin; yüksek çözünürlüklü resim olarak panoya kopyalanır")
         case .zoom: return String(localized: "Yakınlaştırma: Büyütmek istediğiniz alanı fareyle çerçeveleyin • Tıklamak 2 kat yakınlaştırır, ⌥ + tıklamak uzaklaştırır")
+        case .erase: return String(localized: "Silme: Yazıya, resme ya da şekle tıklayın veya bir alanı çerçeveleyin, sonra ⌫ ile silin • ⇧ + tıklamak seçime ekler")
         }
     }
 }

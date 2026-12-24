@@ -1,5 +1,17 @@
 /* MacPdf — English. Keys are the Turkish source strings. */
 
+"Belgeyi hazırlayan kişi düzenlemeyi kısıtlamış; yazı ve resimler silinemez." = "The author restricted editing; text and pictures can't be deleted.";
+"Bu PDF'in izinleri içeriğinin değiştirilmesine kapalı." = "This PDF's permissions don't allow its content to be changed.";
+"Bu yazı taranmış bir resmin parçası; ayrı olarak silinemez" = "This text is part of a scanned picture and can't be deleted on its own";
+"Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır, Sil araçları" = "Pan, Select, Markup, Note, Text, Region, Zoom, Delete tools";
+"Seçilen içerik bu sayfadan silinemedi" = "The selected content could not be deleted from this page";
+"Seçileni silmek için ⌫, vazgeçmek için Esc" = "⌫ deletes the selection, Esc cancels";
+"Seçilenleri Sil" = "Delete Selection";
+"Seçili Metni Sil" = "Delete Selected Text";
+"Seçili Metni veya Nesneyi Sil" = "Delete Selected Text or Object";
+"Seçili metni ya da Sil aracıyla seçilenleri siler" = "Deletes the selected text, or what the Delete tool has picked";
+"Silindi • Geri almak için ⌘Z, dosyaya yazmak için ⌘S" = "Deleted • ⌘Z undoes it, ⌘S saves it to the file";
+"Silme: Yazıya, resme ya da şekle tıklayın veya bir alanı çerçeveleyin, sonra ⌫ ile silin • ⇧ + tıklamak seçime ekler" = "Delete: click text, a picture or a shape, or frame an area, then press ⌫ • ⇧-click adds to the selection";
 "\"%@\" anlaşılamadı. Örnek: 3-6, 9, 12-" = "Couldn't understand \"%@\". Example: 3-6, 9, 12-";
 "\"%@\" dosyasında kaydedilmemiş değişiklikler var." = "\"%@\" has unsaved changes.";
 "%%%lld" = "%lld%%";
@@ -151,7 +163,6 @@
 "Kaydır" = "Pan";
 "Kaydır aracında sayfayı sol tıkla sürükleyin; diğer araçlarda Boşluk tuşunu basılı tutarak, fare tekerleğine basarak ya da sağ tuşla sürükleyin. ⌘ + fare tekerleği imlecin olduğu yere yakınlaştırır. Boşluk tuşuna kısaca basmak bir ekran aşağı iner (⇧ ile yukarı)." = "With the Pan tool, drag the page with the left button; with other tools, hold Space, press the mouse wheel or use the right button and drag. ⌘ + scroll wheel zooms in where the pointer is. A short press of Space moves down a screen (⇧ moves up).";
 "Kaydır, Seç, İşaretle, Not, Metin, Bölge araçları" = "Pan, Select, Markup, Note, Text, Region tools";
-"Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır araçları" = "Pan, Select, Markup, Note, Text, Region, Zoom tools";
 "Kaydırma ve yakınlaştırma" = "Scrolling and zooming";
 "Kaydırma: Sol tık + sürükle ile sayfayı kaydırın • ⌘ + tekerlek ile yakınlaştırın" = "Pan: drag the page with the left button • ⌘ + scroll wheel zooms";
 "Kayıtlı geçmiş: %lld dosya" = "History: %lld files";

@@ -348,6 +348,31 @@ enum DebugHarness {
             }
         case "append": state.selectedTab?.appendDocument(from: URL(fileURLWithPath: arg))
         case "undo": state.selectedTab?.performUndo()
+        case "redo": state.selectedTab?.performRedo()
+        case "save": print("[harness] save", state.selectedTab?.save() ?? false)
+        case "pick", "pickrect":   // page points; pick:x,y[,+] and pickrect:x1,y1,x2,y2
+            guard let v = state.selectedTab?.activeView, let page = v.currentPage else { break }
+            let n = arg.split(separator: ",").compactMap { Double($0) }
+            if parts[0] == "pick" {
+                v.objectSelection.pick(at: v.convert(NSPoint(x: n[0], y: n[1]), from: page), extend: arg.hasSuffix("+"))
+            } else {
+                v.objectSelection.pick(in: v.convert(NSRect(x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1]), from: page), extend: false)
+            }
+            print("[harness] picked", v.objectSelection.debugDescription)
+        case "key":   // key:51 is ⌫, key:53 is Esc
+            if let win = state.selectedTab?.activeView.window, let code = UInt16(arg),
+               let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: win.windowNumber, context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}",
+                                        isARepeat: false, keyCode: code) { NSApp.postEvent(e, atStart: false) }
+        case "delete":
+            let began = Date()
+            state.selectedTab?.deleteSelection()
+            print("[harness] deleted in", Int(-began.timeIntervalSinceNow * 1000), "ms")
+        case "pagetext":
+            guard let t = state.selectedTab, let page = t.activeView.currentPage else { break }
+            print("[harness] pagetext", t.currentPageIndex + 1, "of", t.document.pageCount, "chars", page.numberOfCharacters, "annots", page.annotations.count,
+                  "dirty", t.hasUnsavedChanges, "undo", t.canUndo, "redo", t.canRedo,
+                  "scroll", t.activeView.documentView?.enclosingScrollView?.contentView.bounds.origin ?? .zero, (page.string ?? "").prefix(160).debugDescription)
         case "textbox":   // textbox:x,y on the current page, in page points
             if let tab = state.selectedTab, let page = tab.pdfView.currentPage {
                 let xy = arg.split(separator: ",").compactMap { Double($0) }

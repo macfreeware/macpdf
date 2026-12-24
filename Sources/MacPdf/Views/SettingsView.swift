@@ -472,7 +472,8 @@ private struct ToolSettings: View {
 
             SettingsBox("Klavye kısayolları") {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                    shortcut("⌥⌘0 … ⌥⌘6", "Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır araçları")
+                    shortcut("⌥⌘0 … ⌥⌘7", "Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır, Sil araçları")
+                    shortcut("⌫", "Seçili metni ya da Sil aracıyla seçilenleri siler")
                     shortcut("Boşluk + sürükle", "Her araçta sayfayı kaydırır")
                     shortcut("Tekerleğe bas + sürükle", "Her araçta sayfayı kaydırır")
                     shortcut("Sağ tık + sürükle", "Her araçta sayfayı kaydırır; sürüklemeden tıklamak menüyü açar")

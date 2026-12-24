@@ -1,5 +1,17 @@
 /* MacPdf — Türkçe. Anahtarlar kaynak metinlerin kendisidir. */
 
+"Belgeyi hazırlayan kişi düzenlemeyi kısıtlamış; yazı ve resimler silinemez." = "Belgeyi hazırlayan kişi düzenlemeyi kısıtlamış; yazı ve resimler silinemez.";
+"Bu PDF'in izinleri içeriğinin değiştirilmesine kapalı." = "Bu PDF'in izinleri içeriğinin değiştirilmesine kapalı.";
+"Bu yazı taranmış bir resmin parçası; ayrı olarak silinemez" = "Bu yazı taranmış bir resmin parçası; ayrı olarak silinemez";
+"Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır, Sil araçları" = "Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır, Sil araçları";
+"Seçilen içerik bu sayfadan silinemedi" = "Seçilen içerik bu sayfadan silinemedi";
+"Seçileni silmek için ⌫, vazgeçmek için Esc" = "Seçileni silmek için ⌫, vazgeçmek için Esc";
+"Seçilenleri Sil" = "Seçilenleri Sil";
+"Seçili Metni Sil" = "Seçili Metni Sil";
+"Seçili Metni veya Nesneyi Sil" = "Seçili Metni veya Nesneyi Sil";
+"Seçili metni ya da Sil aracıyla seçilenleri siler" = "Seçili metni ya da Sil aracıyla seçilenleri siler";
+"Silindi • Geri almak için ⌘Z, dosyaya yazmak için ⌘S" = "Silindi • Geri almak için ⌘Z, dosyaya yazmak için ⌘S";
+"Silme: Yazıya, resme ya da şekle tıklayın veya bir alanı çerçeveleyin, sonra ⌫ ile silin • ⇧ + tıklamak seçime ekler" = "Silme: Yazıya, resme ya da şekle tıklayın veya bir alanı çerçeveleyin, sonra ⌫ ile silin • ⇧ + tıklamak seçime ekler";
 "\"%@\" anlaşılamadı. Örnek: 3-6, 9, 12-" = "\"%@\" anlaşılamadı. Örnek: 3-6, 9, 12-";
 "\"%@\" dosyasında kaydedilmemiş değişiklikler var." = "\"%@\" dosyasında kaydedilmemiş değişiklikler var.";
 "%%%lld" = "%%%lld";
@@ -151,7 +163,6 @@
 "Kaydır" = "Kaydır";
 "Kaydır aracında sayfayı sol tıkla sürükleyin; diğer araçlarda Boşluk tuşunu basılı tutarak, fare tekerleğine basarak ya da sağ tuşla sürükleyin. ⌘ + fare tekerleği imlecin olduğu yere yakınlaştırır. Boşluk tuşuna kısaca basmak bir ekran aşağı iner (⇧ ile yukarı)." = "Kaydır aracında sayfayı sol tıkla sürükleyin; diğer araçlarda Boşluk tuşunu basılı tutarak, fare tekerleğine basarak ya da sağ tuşla sürükleyin. ⌘ + fare tekerleği imlecin olduğu yere yakınlaştırır. Boşluk tuşuna kısaca basmak bir ekran aşağı iner (⇧ ile yukarı).";
 "Kaydır, Seç, İşaretle, Not, Metin, Bölge araçları" = "Kaydır, Seç, İşaretle, Not, Metin, Bölge araçları";
-"Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır araçları" = "Kaydır, Seç, İşaretle, Not, Metin, Bölge, Yakınlaştır araçları";
 "Kaydırma ve yakınlaştırma" = "Kaydırma ve yakınlaştırma";
 "Kaydırma: Sol tık + sürükle ile sayfayı kaydırın • ⌘ + tekerlek ile yakınlaştırın" = "Kaydırma: Sol tık + sürükle ile sayfayı kaydırın • ⌘ + tekerlek ile yakınlaştırın";
 "Kayıtlı geçmiş: %lld dosya" = "Kayıtlı geçmiş: %lld dosya";

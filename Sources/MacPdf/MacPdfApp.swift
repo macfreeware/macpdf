@@ -275,6 +275,9 @@ struct MacPdfApp: App {
             Button("Seçili Metnin Üstünü Çiz") { tab?.highlightCurrentSelection(style: .strikeOut) }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
                 .disabled(noTab)
+            // ⌫ does the same on the page; as a menu shortcut it would be taken from text fields.
+            Button("Seçili Metni veya Nesneyi Sil") { tab?.deleteSelection() }
+                .disabled(noTab)
 
             Divider()
 

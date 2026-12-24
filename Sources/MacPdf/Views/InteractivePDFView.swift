@@ -5,7 +5,8 @@ import SwiftUI
 final class InteractivePDFView: PDFView {
     var activeTool: AnnotationTool = .pan {
         didSet {
-            if activeTool != .snapshot && activeTool != .zoom { cancelMarquee() }
+            if activeTool != .snapshot && activeTool != .zoom && activeTool != .erase { cancelMarquee() }
+            if activeTool != .erase { objectSelection.clear() }
             window?.invalidateCursorRects(for: self)
         }
     }
@@ -30,6 +31,9 @@ final class InteractivePDFView: PDFView {
     var onGoForward: (() -> Void)?
     var onRotatePage: ((PDFPage, Int) -> Void)?
     var onBecameActive: (() -> Void)?
+    /// Text, pictures, shapes or annotations are to be deleted from the pages.
+    var onDelete: (([PageDeletion]) -> Void)?
+    private(set) lazy var objectSelection = ObjectSelection(in: self)
     /// A text box edited in place has been finished (saved, emptied or deleted).
     var onTextBoxEditFinished: ((PDFAnnotation, PDFPage, Bool, TextBoxEditor.Outcome) -> Void)?
     private(set) var textBoxEditor: TextBoxEditor?
@@ -237,6 +241,7 @@ final class InteractivePDFView: PDFView {
             return nil
 
         case .keyDown:
+            if handleDeletionKey(event) { return nil }
             guard event.keyCode == 49, // Spacebar
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   !TextEditingUndo.isEditingText,
@@ -349,7 +354,8 @@ final class InteractivePDFView: PDFView {
             let hitPage = page(for: viewPoint, nearest: false)
             let hitPagePoint = hitPage.map { convert(viewPoint, to: $0) }
 
-            if (activeTool == .snapshot || activeTool == .zoom) && !isSpaceKeyHeld {
+            if (activeTool == .snapshot || activeTool == .zoom || activeTool == .erase) && !isSpaceKeyHeld {
+                if activeTool == .erase, win.firstResponder !== self { win.makeFirstResponder(self) }
                 beginMarquee(at: viewPoint)
                 return nil
             }
@@ -533,7 +539,7 @@ final class InteractivePDFView: PDFView {
             NSCursor.openHand.set()
         } else if activeTool == .zoom {
             Self.zoomCursor.set()
-        } else if activeTool == .note || activeTool == .snapshot || activeTool == .textBox {
+        } else if activeTool == .note || activeTool == .snapshot || activeTool == .textBox || activeTool == .erase {
             NSCursor.crosshair.set()
         } else {
             NSCursor.arrow.set()
@@ -703,7 +709,7 @@ final class InteractivePDFView: PDFView {
             addCursorRect(bounds, cursor: isLeftPanning ? .closedHand : .openHand)
         } else if activeTool == .zoom {
             addCursorRect(bounds, cursor: NSEvent.modifierFlags.contains(.option) ? Self.zoomOutCursor : Self.zoomCursor)
-        } else if activeTool == .note || activeTool == .snapshot || activeTool == .textBox {
+        } else if activeTool == .note || activeTool == .snapshot || activeTool == .textBox || activeTool == .erase {
             addCursorRect(bounds, cursor: .crosshair)
         } else {
             super.resetCursorRects()
@@ -964,6 +970,9 @@ final class InteractivePDFView: PDFView {
         super.mouseMoved(with: event)
         if (activeTool == .pan || isSpaceKeyHeld) && !isLeftPanning {
             NSCursor.openHand.set()
+        } else if activeTool == .erase, marqueeStart == nil {
+            NSCursor.crosshair.set()
+            objectSelection.hover(at: convert(event.locationInWindow, from: nil))
         }
     }
 
@@ -979,6 +988,52 @@ final class InteractivePDFView: PDFView {
            !text.isEmpty {
             markSelection(selection, color: highlightColor, style: markupStyle)
         }
+    }
+
+    // MARK: - Deleting text and objects
+
+    /// ⌫ deletes what the Delete tool has picked, or else the selected text; Esc lets go of the picked things.
+    private func handleDeletionKey(_ event: NSEvent) -> Bool {
+        guard [51, 117, 53].contains(event.keyCode),
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              textBoxEditor == nil, !TextEditingUndo.isEditingText, ownsEvent(event) else { return false }
+        if event.keyCode == 53 {
+            guard !objectSelection.isEmpty else { return false }
+            objectSelection.clear()
+            return true
+        }
+        guard !objectSelection.isEmpty || (hasKeyFocus && hasSelectedText) else { return false }
+        deleteSelection()
+        return true
+    }
+
+    private var hasSelectedText: Bool {
+        !(currentSelection?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+    }
+
+    /// Deletes the picked things, or the selected text. Returns false when nothing is selected.
+    @discardableResult
+    func deleteSelection() -> Bool {
+        if !objectSelection.isEmpty {
+            onDelete?(objectSelection.deletions)
+            return true
+        }
+        guard hasSelectedText, let selection = currentSelection else { return false }
+        var lines: [(page: PDFPage, boxes: [NSRect])] = []
+        for line in selection.selectionsByLine() {
+            for page in line.pages {
+                let box = line.bounds(for: page)
+                guard !box.isEmpty, box.minX.isFinite, box.minY.isFinite else { continue }
+                if let i = lines.firstIndex(where: { $0.page === page }) { lines[i].boxes.append(box) } else { lines.append((page, [box])) }
+            }
+        }
+        let deletions = lines.compactMap { page, boxes -> PageDeletion? in
+            guard let content = ObjectSelection.content(of: page) else { return nil }
+            let found = content.characters(in: boxes)
+            return found.isEmpty ? nil : PageDeletion(page: page, content: content, elements: found, annotations: [])
+        }
+        onDelete?(deletions)
+        return true
     }
 
     // MARK: - Text selection geometry
@@ -1337,6 +1392,16 @@ final class InteractivePDFView: PDFView {
         let rect = marqueeView?.frame ?? .zero
         let start = marqueeStart ?? viewPoint
         cancelMarquee()
+        if activeTool == .erase {
+            let extend = !NSEvent.modifierFlags.intersection([.shift, .command]).isEmpty
+            if rect.width > 4 || rect.height > 4 {
+                objectSelection.pick(in: rect, extend: extend)
+            } else {
+                objectSelection.pick(at: viewPoint, extend: extend)
+            }
+            if !objectSelection.isEmpty { onStatusMessage?(String(localized: "Seçileni silmek için ⌫, vazgeçmek için Esc")) }
+            return
+        }
         if activeTool == .zoom {
             zoom(into: rect, clickedAt: viewPoint, zoomOut: NSEvent.modifierFlags.contains(.option))
             return
@@ -1403,6 +1468,14 @@ final class InteractivePDFView: PDFView {
         contextTargetAnnotation = nil
 
         let menu = NSMenu()
+        if activeTool == .erase {
+            // A right click on something not yet selected selects it.
+            if !objectSelection.contains(viewPoint) { objectSelection.pick(at: viewPoint, extend: false) }
+            if !objectSelection.isEmpty {
+                menu.addItem(menuItem(String(localized: "Seçilenleri Sil"), #selector(contextDeleteSelection(_:)), image: "eraser"))
+                menu.addItem(.separator())
+            }
+        }
         let selectedText = currentSelection?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         if !selectedText.isEmpty {
@@ -1426,6 +1499,9 @@ final class InteractivePDFView: PDFView {
             menu.addItem(menuItem(String(localized: "Üstünü Çiz"), #selector(contextStrikeOut(_:)), image: "strikethrough"))
             menu.addItem(menuItem(String(localized: "Seçime Not Ekle"), #selector(contextAddNoteForSelection(_:)), image: "note.text.badge.plus"))
             menu.addItem(menuItem(String(localized: "Belgede Ara"), #selector(contextSearchSelection(_:)), image: "magnifyingglass"))
+            if activeTool != .erase {
+                menu.addItem(menuItem(String(localized: "Seçili Metni Sil"), #selector(contextDeleteSelection(_:)), image: "eraser"))
+            }
             menu.addItem(.separator())
         }
 
@@ -1515,6 +1591,8 @@ final class InteractivePDFView: PDFView {
               !text.isEmpty else { return }
         onSearchText?(text)
     }
+
+    @objc private func contextDeleteSelection(_ sender: Any?) { deleteSelection() }
 
     @objc private func contextAddNoteHere(_ sender: Any?) {
         guard let page = page(for: contextClickPoint, nearest: false) else { return }

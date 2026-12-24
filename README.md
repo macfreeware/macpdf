@@ -70,6 +70,7 @@ The dark appearance together with the night reading mode (⌥⌘N), which is eas
 - Highlight, underline and strikethrough in six colors; style and color are chosen from one drop-down button
 - Sticky notes, and **text boxes** typed directly on the page, with a small bar for size and color. Notes and boxes are dragged to move them, and text stays sharp at any zoom
 - **Region copy:** frame a diagram or table and it goes to the clipboard as a 300 dpi image
+- **Delete content:** pick text, pictures, shapes or annotations with the Delete tool (click, or frame an area) and press ⌫, or select text and press ⌫. What is deleted leaves the page's content, it is not just covered; undo with ⌘Z, save with ⌘S
 - Every change can be undone (⌘Z) and is written into the PDF only when you save (⌘S)
 - A list of all notes and markups in the document
 
@@ -140,7 +141,8 @@ swift test                        # unit tests
 | ⌘[ / ⌘] | Back / forward |
 | ⌥⌘B | Sidebar |
 | ⌘F / ⌘G | Search / find next |
-| ⌥⌘0 … ⌥⌘6 | Pan, Select, Markup, Note, Text, Region, Zoom |
+| ⌥⌘0 … ⌥⌘7 | Pan, Select, Markup, Note, Text, Region, Zoom, Delete |
+| ⌫ | Delete the selected text, or what the Delete tool has picked |
 | ⇧⌘H / ⇧⌘U / ⇧⌘X | Highlight / underline / strike through the selection |
 | ⌘L / ⌘R | Rotate page left / right |
 | ⌥⌘N | Next reading mode |
