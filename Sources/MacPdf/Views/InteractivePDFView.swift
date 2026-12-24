@@ -33,6 +33,8 @@ final class InteractivePDFView: PDFView {
     var onBecameActive: (() -> Void)?
     /// Text, pictures, shapes or annotations are to be deleted from the pages.
     var onDelete: (([PageDeletion]) -> Void)?
+    /// What is picked is to be deleted from every page it comes back on.
+    var onDeleteEverywhere: (() -> Void)?
     private(set) lazy var objectSelection = ObjectSelection(in: self)
     /// A text box edited in place has been finished (saved, emptied or deleted).
     var onTextBoxEditFinished: ((PDFAnnotation, PDFPage, Bool, TextBoxEditor.Outcome) -> Void)?
@@ -1473,6 +1475,9 @@ final class InteractivePDFView: PDFView {
             if !objectSelection.contains(viewPoint) { objectSelection.pick(at: viewPoint, extend: false) }
             if !objectSelection.isEmpty {
                 menu.addItem(menuItem(String(localized: "Seçilenleri Sil"), #selector(contextDeleteSelection(_:)), image: "eraser"))
+                if (document?.pageCount ?? 0) > 1 {
+                    menu.addItem(menuItem(String(localized: "Seçilenleri Tüm Sayfalardan Sil…"), #selector(contextDeleteEverywhere(_:)), image: "eraser.line.dashed"))
+                }
                 menu.addItem(.separator())
             }
         }
@@ -1593,6 +1598,7 @@ final class InteractivePDFView: PDFView {
     }
 
     @objc private func contextDeleteSelection(_ sender: Any?) { deleteSelection() }
+    @objc private func contextDeleteEverywhere(_ sender: Any?) { onDeleteEverywhere?() }
 
     @objc private func contextAddNoteHere(_ sender: Any?) {
         guard let page = page(for: contextClickPoint, nearest: false) else { return }

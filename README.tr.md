@@ -71,6 +71,8 @@ Karanlıkta gözü daha az yoran gece okuma modu (⌥⌘N), koyu görünümle bi
 - Yapışkan notlar ve doğrudan sayfanın üzerinde yazılan **metin kutuları**; boyut ve renk küçük bir çubuktan seçilir. Notlar ve kutular sürüklenerek taşınır, metin her yakınlaştırmada keskin kalır
 - **Bölge kopyalama:** bir şemayı ya da tabloyu çerçeveleyin, 300 dpi resim olarak panoya kopyalanır
 - **İçerik silme:** Sil aracıyla yazı, resim, şekil ya da işaretleri seçin (tıklayın veya alanı çerçeveleyin) ve ⌫ tuşuna basın; ya da metni seçip ⌫ ile silin. Silinen, sayfanın içeriğinden çıkar, yalnızca üstü örtülmez; ⌘Z ile geri alın, ⌘S ile kaydedin
+- **Tekrarlanan üst/alt bilgi:** Araçlar > Tekrarlanan Üst/Alt Bilgiyi Sil, sayfa numaraları dahil bunları bulur ve seçtiğiniz sayfalardan tek adımda siler. İsterseniz Sil aracıyla herhangi bir şeyi seçip sağ tıkla tüm sayfalardan silin
+- **Belge bilgileri:** Dosya > Belge Bilgileri başlık, yazar, konu, anahtar kelimeler, tarihler, kullanılan uygulamalar ve XMP meta verisini gösterir; alanları düzenleyin ya da hepsini silin
 - Her değişiklik geri alınabilir (⌘Z) ve PDF'e yalnızca kaydettiğinizde (⌘S) yazılır
 - Belgedeki tüm not ve işaretlerin listesi
 
@@ -149,6 +151,7 @@ swift test                        # birim testleri
 | ⌘+ / ⌘- / ⌘0 | Yakınlaştır / uzaklaştır / %100 |
 | ⌘8 / ⌘9 | Sayfayı / genişliği sığdır |
 | ⇧⌘E | Sayfaları ayrı PDF olarak kaydet |
+| ⌘I | Belge bilgileri |
 | ⌘Z / ⇧⌘Z | Geri al / yinele |
 
 ## Proje yapısı

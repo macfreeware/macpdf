@@ -268,6 +268,9 @@ final class PDFTab: ObservableObject, Identifiable {
         view.onDelete = { [weak self] deletions in
             MainActor.assumeIsolated { self?.delete(deletions) }
         }
+        view.onDeleteEverywhere = { [weak self] in
+            MainActor.assumeIsolated { self?.deleteRepeatedContent() }
+        }
         view.onWillJump = { [weak self, weak view] in
             MainActor.assumeIsolated {
                 guard let self, let view, view === self.activeView else { return }
@@ -623,6 +626,7 @@ final class PDFTab: ObservableObject, Identifiable {
             presentError(message: String(localized: "Sayfalar dışa aktarılamadı."), detail: destination.path)
             return false
         }
+        _ = writeInfo(to: destination)
         onStatusMessage?(String(localized: "\(output.pageCount) sayfa kaydedildi: \(destination.lastPathComponent)"))
         return true
     }
@@ -672,6 +676,51 @@ final class PDFTab: ObservableObject, Identifiable {
         pagesChanged()
     }
 
+    // MARK: - Document information
+
+    private var xmpPolicy = XMPPolicy.keep
+
+    var canChangeContent: Bool { document.allowsDocumentChanges && document.allowsDocumentAssembly }
+
+    /// The XMP packet as it will be saved: none once the information was edited.
+    var xmpText: String? {
+        guard xmpPolicy == .keep, let data = DocumentInfo.xmp(of: document) else { return nil }
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var documentInfo: DocumentInfo {
+        var info = DocumentInfo(attributes: document.documentAttributes ?? [:])
+        if xmpPolicy == .keep, let xmp = DocumentInfo.xmp(of: document) { info.fill(fromXMP: xmp) }
+        return info
+    }
+
+    /// Changes the document's information; undoable, written with the next save.
+    func setDocumentInfo(_ info: DocumentInfo, removingEverything: Bool) {
+        let policy: XMPPolicy = removingEverything || xmpPolicy == .dropAll ? .dropAll : .dropDocument
+        apply(attributes: info.attributes, xmp: policy)
+        onStatusMessage?(info.isEmpty ? String(localized: "Belge bilgileri silindi • Dosyaya yazmak için ⌘S")
+                                      : String(localized: "Belge bilgileri değişti • Dosyaya yazmak için ⌘S"))
+    }
+
+    private func apply(attributes: [AnyHashable: Any], xmp: XMPPolicy) {
+        let oldAttributes = document.documentAttributes ?? [:], oldPolicy = xmpPolicy
+        document.documentAttributes = attributes
+        xmpPolicy = xmp
+        undoManager.registerUndo(withTarget: self) { target in
+            target.apply(attributes: oldAttributes, xmp: oldPolicy)
+        }
+        refreshAnnotationsState(markDirty: true)
+    }
+
+    /// Puts the edited information into a file PDFKit has just written.
+    private func writeInfo(to url: URL) -> Bool {
+        guard xmpPolicy != .keep else { return true }
+        guard let data = try? Data(contentsOf: url),
+              let clean = PDFObjectFile.rewritingInfo(in: data, attributes: document.documentAttributes ?? [:],
+                                                      allXMP: xmpPolicy == .dropAll) else { return false }
+        return (try? clean.write(to: url)) != nil
+    }
+
     // MARK: - Deleting text, pictures and shapes
 
     /// Deletes what is selected in the active view: things picked with the Delete tool, or text.
@@ -682,20 +731,45 @@ final class PDFTab: ObservableObject, Identifiable {
         }
     }
 
-    /// One page as it was and as it is after a deletion. The page itself changes only when
-    /// something drawn on it went; annotations are taken off either way.
-    private struct PageChange {
-        let old: PDFPage
-        let new: PDFPage
-        let removed: [PDFAnnotation]
+    /// Opens the sheet that deletes what is picked from every page it comes back on. With nothing
+    /// picked, the header and footer of the current page are looked for.
+    @Published var repeatedRequest: RepeatedContentRequest?
+
+    func deleteRepeatedContent() {
+        commitPendingEdits()
+        guard canChangeContent else { presentRestricted(); return }
+        let view = activeView
+        var varies = false
+        if view.objectSelection.isEmpty {
+            guard let page = view.currentPage,
+                  let found = RepeatedContent.marginContent(of: document.index(for: page), in: document) else {
+                activeTool = .erase
+                onStatusMessage?(String(localized: "Bu sayfada tekrarlanan üst/alt bilgi bulunamadı • Sil aracıyla seçip yeniden deneyin"))
+                return
+            }
+            activeTool = .erase
+            view.objectSelection.pick(found.elements, on: page)
+            varies = found.varies
+        }
+        repeatedRequest = RepeatedContentRequest(picked: view.objectSelection.deletions, varies: varies)
+    }
+
+    func applyRepeatedDeletion(_ changes: [PageChange]) {
+        guard !changes.isEmpty else { return }
+        apply(changes, undoing: false)
+        onStatusMessage?(String(localized: "\(changes.count) sayfadan silindi • Geri almak için ⌘Z, dosyaya yazmak için ⌘S"))
+    }
+
+    private func presentRestricted() {
+        presentError(message: String(localized: "Bu PDF'in izinleri içeriğinin değiştirilmesine kapalı."),
+                     detail: String(localized: "Belgeyi hazırlayan kişi düzenlemeyi kısıtlamış; yazı ve resimler silinemez."))
     }
 
     private func delete(_ deletions: [PageDeletion]) {
         commitPendingEdits()
         let touchesPages = deletions.contains { !$0.elements.isEmpty }
-        if touchesPages, !(document.allowsDocumentChanges && document.allowsDocumentAssembly) {
-            presentError(message: String(localized: "Bu PDF'in izinleri içeriğinin değiştirilmesine kapalı."),
-                         detail: String(localized: "Belgeyi hazırlayan kişi düzenlemeyi kısıtlamış; yazı ve resimler silinemez."))
+        if touchesPages, !canChangeContent {
+            presentRestricted()
             return
         }
         // Text over a scanned page is an unseen layer: deleting it would change nothing in view.
@@ -730,37 +804,44 @@ final class PDFTab: ObservableObject, Identifiable {
         // Found matches point at the page that goes away.
         let swapped = changes.filter { $0.old !== $0.new }
         if !swapped.isEmpty { clearSearchHighlights() }
-        for change in changes {
-            if !undoing { change.removed.forEach(change.old.removeAnnotation) }
-            if change.old !== change.new {
-                undoing ? replace(change.new, with: change.old) : replace(change.old, with: change.new)
-            }
-            if undoing { change.removed.forEach(change.old.addAnnotation) }
-            redraw(undoing ? change.old : change.new)
-        }
+        if !undoing { changes.forEach { $0.removed.forEach($0.old.removeAnnotation) } }
+        replace(swapped.map { undoing ? ($0.new, $0.old) : ($0.old, $0.new) })
+        if undoing { changes.forEach { $0.removed.forEach($0.old.addAnnotation) } }
+        changes.forEach { redraw(undoing ? $0.old : $0.new) }
         undoManager.registerUndo(withTarget: self) { target in
             target.apply(changes, undoing: !undoing)
         }
         if swapped.isEmpty { refreshAnnotationsState(markDirty: true) } else { pagesChanged() }
     }
 
-    /// Puts another version of a page in its place; annotations, bookmarks, links and the
+    /// Puts other versions of pages in their places; annotations, bookmarks, links and the
     /// scroll position stay.
-    private func replace(_ old: PDFPage, with new: PDFPage) {
-        let index = document.index(for: old)
-        guard index != NSNotFound else { return }
-        let places = allViews.map { ($0, $0.documentView?.enclosingScrollView?.contentView.bounds.origin) }
-
-        for annotation in old.annotations {
-            old.removeAnnotation(annotation)
-            new.addAnnotation(annotation)
+    private func replace(_ pairs: [(old: PDFPage, new: PDFPage)]) {
+        guard !pairs.isEmpty else { return }
+        let places = allViews.map { view in
+            (view: view, scale: view.scaleFactor, auto: view.autoScales, index: view.currentPage.map(document.index(for:)),
+             origin: view.documentView?.enclosingScrollView?.contentView.bounds.origin)
         }
-        new.rotation = old.rotation
+        // A view lays its pages out again after every exchange; for many pages it waits outside.
+        let detaches = pairs.count > 3
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        document.insert(new, at: index)
+        if detaches { allViews.forEach { $0.document = nil } }
+
+        var successor: [ObjectIdentifier: PDFPage] = [:]
+        for (old, new) in pairs {
+            let index = document.index(for: old)
+            guard index != NSNotFound else { continue }
+            for annotation in old.annotations {
+                old.removeAnnotation(annotation)
+                new.addAnnotation(annotation)
+            }
+            new.rotation = old.rotation
+            document.insert(new, at: index)
+            successor[ObjectIdentifier(old)] = new
+        }
         func moved(_ destination: PDFDestination?) -> PDFDestination? {
-            guard let destination, destination.page === old else { return nil }
+            guard let destination, let page = destination.page, let new = successor[ObjectIdentifier(page)] else { return nil }
             let copy = PDFDestination(page: new, at: destination.point)
             copy.zoom = destination.zoom
             return copy
@@ -777,10 +858,21 @@ final class PDFTab: ObservableObject, Identifiable {
                 }
             }
         }
-        document.removePage(at: index + 1)
+        for (old, _) in pairs {
+            let index = document.index(for: old)
+            if index != NSNotFound { document.removePage(at: index) }
+        }
+
+        if detaches {
+            for place in places {
+                place.view.document = document
+                place.view.autoScales = place.auto
+                place.view.scaleFactor = place.scale
+            }
+        }
         func scrollBack() {
-            for (view, origin) in places {
-                guard let origin, let scroll = view.documentView?.enclosingScrollView else { continue }
+            for place in places {
+                guard let origin = place.origin, let scroll = place.view.documentView?.enclosingScrollView else { continue }
                 scroll.contentView.scroll(to: origin)
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
@@ -788,7 +880,18 @@ final class PDFTab: ObservableObject, Identifiable {
         allViews.forEach { $0.layoutDocumentView() }
         scrollBack()
         CATransaction.commit()
-        DispatchQueue.main.async { scrollBack() }
+        DispatchQueue.main.async { [self] in
+            // A view that was given its document again starts at the first page.
+            if detaches {
+                for place in places {
+                    if let index = place.index, let page = document.page(at: index) { place.view.go(to: page) }
+                }
+            }
+            scrollBack()
+            if detaches, let index = places.first(where: { $0.view === activeView })?.index, index < document.pageCount {
+                DispatchQueue.main.async { self.currentPageIndex = index }
+            }
+        }
     }
 
     private func pagesChanged() {
@@ -1093,6 +1196,12 @@ final class PDFTab: ObservableObject, Identifiable {
 
         guard document.write(to: tempURL) else {
             presentError(message: String(localized: "PDF dosyası kaydedilemedi."), detail: targetURL.path)
+            return false
+        }
+        guard writeInfo(to: tempURL) else {
+            try? fm.removeItem(at: tempURL)
+            presentError(message: String(localized: "PDF dosyası kaydedilemedi."),
+                         detail: String(localized: "Belge bilgileri dosyadan çıkarılamadı. Bilgi değişikliğini geri alıp (⌘Z) yeniden kaydedebilirsiniz."))
             return false
         }
 

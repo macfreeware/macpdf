@@ -26,6 +26,7 @@ final class AppState: ObservableObject {
 
     /// Pages export sheet for this tab.
     @Published var exportingTabID: UUID?
+    @Published var infoTabID: UUID?
 
     // Updates
     @Published var availableUpdate: UpdateChecker.Release?
@@ -409,6 +410,10 @@ final class AppState: ObservableObject {
         for url in panel.urls {
             tab.appendDocument(from: url)
         }
+    }
+
+    func showInfoOfCurrentTab() {
+        infoTabID = selectedTab?.id
     }
 
     func exportPagesOfCurrentTab() {

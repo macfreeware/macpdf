@@ -202,6 +202,12 @@ struct MacPdfApp: App {
 
             Divider()
 
+            Button("Belge Bilgileri…") { appState.showInfoOfCurrentTab() }
+                .keyboardShortcut("i", modifiers: .command)
+                .disabled(noTab)
+
+            Divider()
+
             Button("Sayfaları Ayrı PDF Olarak Kaydet…") { appState.exportPagesOfCurrentTab() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(noTab)
@@ -278,6 +284,8 @@ struct MacPdfApp: App {
             // ⌫ does the same on the page; as a menu shortcut it would be taken from text fields.
             Button("Seçili Metni veya Nesneyi Sil") { tab?.deleteSelection() }
                 .disabled(noTab)
+            Button("Tekrarlanan Üst/Alt Bilgiyi Sil…") { tab?.deleteRepeatedContent() }
+                .disabled((tab?.pageCount ?? 0) < 2)
 
             Divider()
 

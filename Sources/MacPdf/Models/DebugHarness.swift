@@ -364,6 +364,33 @@ enum DebugHarness {
                let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                         windowNumber: win.windowNumber, context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}",
                                         isARepeat: false, keyCode: code) { NSApp.postEvent(e, atStart: false) }
+        case "info":   // info: shows it; info:Title sets the title; info:- removes everything
+            guard let t = state.selectedTab else { break }
+            if arg == "sheet" { state.showInfoOfCurrentTab() } else if arg == "-" { t.setDocumentInfo(DocumentInfo(), removingEverything: true) } else if !arg.isEmpty {
+                var i = t.documentInfo; i.title = arg; t.setDocumentInfo(i, removingEverything: false)
+            }
+            print("[harness] info", t.documentInfo.attributes.map { "\($0.key)=\($0.value)" }.sorted(), "xmp", t.xmpText?.count ?? 0)
+        case "repeated": state.selectedTab?.deleteRepeatedContent()
+            print("[harness] repeated", state.selectedTab?.repeatedRequest?.varies ?? "yok", state.selectedTab?.activeView.objectSelection.debugDescription ?? "")
+        case "closesheet":
+            state.infoTabID = nil; state.selectedTab?.repeatedRequest = nil
+        case "deleterepeated":   // without the sheet: scans, deletes, prints how long it took
+            guard let t = state.selectedTab, let r = t.repeatedRequest else { break }
+            let byPlace = arg == "place"
+            t.repeatedRequest = nil
+            let finder = RepeatedContent(document: t.document, picked: r.picked)
+            Task { @MainActor in
+                var began = Date()
+                func lap() -> Int { defer { began = Date() }; return Int(-began.timeIntervalSinceNow * 1000) }
+                finder.scan(); print("[harness] repeat started", lap(), "ms")
+                while finder.phase == .scanning { try? await Task.sleep(for: .milliseconds(20)) }
+                let all = Array(0..<t.pageCount)
+                print("[harness] repeat scanned", lap(), "ms same", finder.affected(all, byPlace: false).count, "place", finder.affected(all, byPlace: true).count)
+                let changes = await finder.edited(all, byPlace: byPlace) ?? []
+                print("[harness] repeat edited", lap(), "ms", changes.count)
+                t.applyRepeatedDeletion(changes)
+                print("[harness] repeat applied", lap(), "ms")
+            }
         case "delete":
             let began = Date()
             state.selectedTab?.deleteSelection()

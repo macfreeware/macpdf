@@ -101,6 +101,13 @@ final class ObjectSelection {
         refresh()
     }
 
+    /// Selects the given things on a page.
+    func pick(_ elements: Set<Int>, on page: PDFPage) {
+        hovered = nil
+        picked = [(page, Picked(elements: elements))]
+        refresh()
+    }
+
     /// Shows what a click here would select.
     func hover(at viewPoint: NSPoint) {
         let found = things(at: viewPoint)

@@ -32,7 +32,6 @@ final class PageContent {
 
     private let file: PDFObjectFile
     private let page: (number: Int, dict: [String: PDFValue])
-    private let singlePage: PDFDocument
 
     /// The page's own instructions, or one use of a form (a drawing placed on the page).
     private struct Stream {
@@ -62,31 +61,41 @@ final class PageContent {
 
     // MARK: Reading
 
-    init?(page source: PDFPage) {
-        guard let copy = source.copy() as? PDFPage else { return nil }
-        // Annotations are handled by PDFKit; only the page's own content is edited here.
-        copy.annotations.forEach(copy.removeAnnotation)
+    /// The pages' own content as a new document. Annotations are left to PDFKit; only what is
+    /// drawn on the page is edited here.
+    static func document(of pages: [PDFPage]) -> PDFDocument? {
         let document = PDFDocument()
-        document.insert(copy, at: 0)
-        guard let data = document.dataRepresentation(), let file = PDFObjectFile(data: data),
-              let page = file.firstPage() else { return nil }
-        singlePage = document
+        for page in pages {
+            guard let copy = page.copy() as? PDFPage else { return nil }
+            copy.annotations.forEach(copy.removeAnnotation)
+            document.insert(copy, at: document.pageCount)
+        }
+        return document
+    }
+
+    convenience init?(page source: PDFPage) {
+        guard let data = Self.document(of: [source])?.dataRepresentation(), let file = PDFObjectFile(data: data),
+              let page = file.pages().first else { return nil }
+        self.init(file: file, page: page, cropBox: source.bounds(for: .cropBox), mediaBox: source.bounds(for: .mediaBox))
+    }
+
+    init?(file: PDFObjectFile, page: (number: Int, dict: [String: PDFValue]), cropBox: CGRect, mediaBox: CGRect) {
         self.file = file
         self.page = page
-        pageBounds = source.bounds(for: .cropBox)
+        pageBounds = cropBox
 
         var content: [UInt8] = []
         let contents = page.dict["Contents"]
         let parts = file.resolve(contents).array ?? (contents.map { [$0] } ?? [])
         for part in parts {
-            guard let piece = file.streamContent(part) else { return nil }
+            guard let piece = file.streamContent(part, keep: false) else { return nil }
             content += piece
             content.append(10)
         }
         streams.append(Stream(content: content, resources: file.resolve(page.dict["Resources"]).dict ?? [:],
                               ownsResources: true, object: nil, parent: nil))
         var state = State()
-        state.clip = source.bounds(for: .mediaBox).intersection(pageBounds)
+        state.clip = mediaBox.intersection(pageBounds)
         read(stream: 0, state: state, depth: 0)
     }
 
@@ -99,16 +108,15 @@ final class PageContent {
         var lineWidth = 1.0
     }
 
-    private var fonts: [String: PDFFontMetrics] = [:]
     private var runCount = 0
     private var lastGlyph: (end: CGPoint, direction: CGVector, height: CGFloat, run: Int)?
     private static let elementLimit = 400_000
 
     private func font(_ value: PDFValue?) -> PDFFontMetrics {
         guard case .ref(let n, _)? = value else { return PDFFontMetrics(value, in: file) }
-        if let known = fonts["\(n)"] { return known }
+        if let known = file.fonts[n] { return known }
         let made = PDFFontMetrics(value, in: file)
-        fonts["\(n)"] = made
+        file.fonts[n] = made
         return made
     }
 
@@ -430,10 +438,118 @@ final class PageContent {
         return Array(runs.values) + others
     }
 
+    // MARK: Recurring content
+
+    /// Something picked on one page, described so that it can be found on others: by its
+    /// distance from the left and from the nearer of the top and bottom edges.
+    struct Pattern {
+        let kind: Kind
+        let place: CGRect
+        let fromTop: Bool
+        /// Characters: their codes and places. Pictures and shapes: empty.
+        var codes: [[UInt8]] = []
+        var places: [CGRect] = []
+        var isWholeRun = true
+        /// Pictures: size in pixels and length of the data.
+        var picture: [Int] = []
+    }
+
+    /// Measures a box from the page's left and top (or bottom) edge.
+    private func relative(_ box: CGRect, fromTop: Bool) -> CGRect {
+        box.offsetBy(dx: -pageBounds.minX, dy: fromTop ? -pageBounds.maxY : -pageBounds.minY)
+    }
+
+    private lazy var runs: [Int: [Int]] = Dictionary(grouping: elements.indices.filter { elements[$0].kind == .text }) { elements[$0].run }
+
+    private func code(_ index: Int) -> [UInt8] {
+        guard case .glyph(let show, let string, let byte) = elements[index].source,
+              case .string(let bytes) = shows[show].items[string], let glyph = shows[show].glyphs[string]?[byte] else { return [] }
+        return Array(bytes[glyph.bytes])
+    }
+
+    private func picture(_ index: Int) -> [Int] {
+        guard case .operation(let stream, let range, _, let name) = elements[index].source else { return [] }
+        guard let name, let dict = file.resolve(resource(stream, "XObject", name)).dict else { return [range.count] }
+        return ["Width", "Height"].map { file.resolve(dict[$0]).int ?? 0 }
+    }
+
+    private lazy var runBoxes: [Int: CGRect] = runs.mapValues(box)
+
+    private func box(_ indices: [Int]) -> CGRect { indices.reduce(CGRect.null) { $0.union(elements[$1].bounds) } }
+
+    /// Splits picked elements into lines of text, pictures and shapes and describes each.
+    func patterns(of picked: Set<Int>) -> [Pattern] {
+        var made: [Pattern] = []
+        let valid = picked.filter { elements.indices.contains($0) }.sorted()
+        for (run, indices) in Dictionary(grouping: valid.filter { elements[$0].kind == .text }, by: { elements[$0].run }) {
+            let area = box(indices), fromTop = area.midY > pageBounds.midY
+            made.append(Pattern(kind: .text, place: relative(area, fromTop: fromTop), fromTop: fromTop,
+                                codes: indices.map(code), places: indices.map { relative(elements[$0].bounds, fromTop: fromTop) },
+                                isWholeRun: indices.count == runs[run]?.count))
+        }
+        for i in valid where elements[i].kind != .text {
+            let area = elements[i].bounds, fromTop = area.midY > pageBounds.midY
+            made.append(Pattern(kind: elements[i].kind, place: relative(area, fromTop: fromTop), fromTop: fromTop,
+                                picture: elements[i].kind == .image ? picture(i) : []))
+        }
+        return made
+    }
+
+    private static func near(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1.5) -> Bool {
+        abs(a.minX - b.minX) < tolerance && abs(a.minY - b.minY) < tolerance
+            && abs(a.maxX - b.maxX) < tolerance && abs(a.maxY - b.maxY) < tolerance
+    }
+
+    /// The elements of this page that a pattern stands for. With `byPlace`, a line of text (or a
+    /// picture) at the same place counts even when it reads differently, as page numbers do.
+    func matches(_ pattern: Pattern, byPlace: Bool) -> Set<Int> {
+        guard pattern.kind == .text else {
+            return Set(elements.indices.filter {
+                elements[$0].kind == pattern.kind && Self.near(relative(elements[$0].bounds, fromTop: pattern.fromTop), pattern.place)
+                    && (byPlace || pattern.kind != .image || picture($0) == pattern.picture)
+            })
+        }
+        let count = pattern.codes.count
+        var found: Set<Int> = []
+        for (number, run) in runs {
+            let area = relative(runBoxes[number]!, fromTop: pattern.fromTop)
+            guard abs(area.midY - pattern.place.midY) < 3 else { continue }
+            if run.count >= count, !pattern.isWholeRun || run.count == count {
+                for start in 0...(run.count - count) where (0..<count).allSatisfy({
+                    Self.near(relative(elements[run[start + $0]].bounds, fromTop: pattern.fromTop), pattern.places[$0])
+                        && code(run[start + $0]) == pattern.codes[$0]
+                }) { found.formUnion(run[start..<(start + count)]) }
+            }
+            if byPlace, abs(area.height - pattern.place.height) < 0.15 * pattern.place.height,
+               abs(area.minX - pattern.place.minX) < 2 || abs(area.maxX - pattern.place.maxX) < 2 || abs(area.midX - pattern.place.midX) < 6 {
+                found.formUnion(run)
+            }
+        }
+        return found
+    }
+
+    /// Lines of text, pictures and shapes that lie wholly in the top or bottom part of the page.
+    /// What cannot be seen there is left out: nobody could tell that it goes too.
+    func marginGroups(part: CGFloat = 0.14) -> [Set<Int>] {
+        let height = pageBounds.height * part
+        func inMargin(_ b: CGRect) -> Bool { b.minY > pageBounds.maxY - height || b.maxY < pageBounds.minY + height }
+        func isVisible(_ b: CGRect) -> Bool { max(b.width, b.height) > 2 }
+        return runs.filter { inMargin(runBoxes[$0.key]!) && isVisible(runBoxes[$0.key]!) && !elements[$0.value[0]].isInvisible }.map { Set($0.value) }
+            + elements.indices.filter { elements[$0].kind != .text && inMargin(elements[$0].bounds) && isVisible(elements[$0].bounds) }.map { [$0] }
+    }
+
     // MARK: Deleting
 
     /// A copy of the page without the given elements; nil when it cannot be made.
     func page(removing removed: Set<Int>) -> PDFPage? {
+        var number = file.nextNumber
+        guard let objects = changes(removing: removed, numberingFrom: &number),
+              let edited = PDFDocument(data: file.data(changing: objects)), edited.pageCount == 1 else { return nil }
+        return edited.page(at: 0)
+    }
+
+    /// The new and changed objects that take the given elements off this page of its file.
+    func changes(removing removed: Set<Int>, numberingFrom number: inout Int) -> [Int: PDFObjectFile.NewObject]? {
         var edits: [Int: [(range: Range<Int>, text: [UInt8])]] = [:]
         var droppedUses: [Int: [String: Int]] = [:]
         var glyphs: [Int: Set<[Int]>] = [:]
@@ -461,7 +577,6 @@ final class PageContent {
 
         // Changed forms are written as new objects, innermost first, so other uses stay as they are.
         var objects: [Int: PDFObjectFile.NewObject] = [:]
-        var number = file.nextNumber
         var addedForms: [Int: [String: PDFValue]] = [:]
         for index in streams.indices.reversed() {
             guard let changes = edits[index] else { continue }
@@ -495,9 +610,7 @@ final class PageContent {
                 number += 1
             }
         }
-        guard let edited = PDFDocument(data: file.data(changing: objects)), edited.pageCount == 1,
-              let result = edited.page(at: 0) else { return nil }
-        return result
+        return objects
     }
 
     /// The instruction without some characters; the gap they leave keeps the rest in place.

@@ -297,13 +297,15 @@ struct PDFLexer {
 /// object and changed by adding objects at its end.
 final class PDFObjectFile {
     let bytes: [UInt8]
-    private(set) var trailer: [String: PDFValue] = [:]
+    var trailer: [String: PDFValue] = [:]
     private var offsets: [Int: Int] = [:]
     private var parsed: [Int: (value: PDFValue, streamStart: Int?)] = [:]
     private var decoded: [Int: [UInt8]] = [:]
     private var lastXref = 0
+    /// Fonts already read, by object number; pages share them.
+    var fonts: [Int: PDFFontMetrics] = [:]
 
-    init?(data: Data) {
+    init?(data: Data, allowEncrypted: Bool = false) {
         bytes = [UInt8](data)
         let tail = max(0, bytes.count - 2048)
         guard let mark = Self.lastRange(of: Array("startxref".utf8), in: bytes, from: tail) else { return nil }
@@ -316,7 +318,7 @@ final class PDFObjectFile {
             trailer.merge(section) { newer, _ in newer }
             next = section["Prev"]?.int ?? 0
         }
-        guard trailer["Root"] != nil, trailer["Encrypt"] == nil else { return nil }
+        guard trailer["Root"] != nil, allowEncrypted || trailer["Encrypt"] == nil else { return nil }
     }
 
     private static func lastRange(of word: [UInt8], in bytes: [UInt8], from: Int) -> Int? {
@@ -366,6 +368,28 @@ final class PDFObjectFile {
         return (value, start)
     }
 
+    var objectNumbers: [Int] { offsets.keys.sorted() }
+
+    /// Where an object's content lies: after "obj", up to "endobj".
+    func bodyRange(of number: Int) -> Range<Int>? {
+        let (value, streamStart) = object(number)
+        guard let offset = offsets[number] else { return nil }
+        var lexer = PDFLexer(bytes, at: offset)
+        guard lexer.value() != nil, lexer.value() != nil, case .keyword("obj")? = lexer.next() else { return nil }
+        let start = lexer.pos
+        if let streamStart {
+            guard let length = resolve(value.dict?["Length"]).int, length >= 0, streamStart + length <= bytes.count else { return nil }
+            lexer.pos = streamStart + length
+            guard case .keyword("endstream")? = lexer.next() else { return nil }
+        } else {
+            guard lexer.value() != nil else { return nil }
+        }
+        lexer.skipSpace()
+        let end = lexer.pos
+        guard case .keyword("endobj")? = lexer.next() else { return nil }
+        return start..<end
+    }
+
     /// Follows references to the object itself.
     func resolve(_ value: PDFValue?) -> PDFValue {
         var current = value ?? .null
@@ -376,24 +400,28 @@ final class PDFObjectFile {
         return .null
     }
 
-    /// The first page's object number and dictionary, with inherited entries filled in.
-    func firstPage() -> (number: Int, dict: [String: PDFValue])? {
-        var node = resolve(trailer["Root"]).dict?["Pages"]
-        var inherited: [String: PDFValue] = [:]
-        for _ in 0..<50 {
-            guard case .ref(let n, _)? = node, let dict = resolve(node).dict else { return nil }
+    /// The pages' object numbers and dictionaries in order, with inherited entries filled in.
+    func pages() -> [(number: Int, dict: [String: PDFValue])] {
+        var found: [(number: Int, dict: [String: PDFValue])] = []
+        func walk(_ node: PDFValue?, _ inherited: [String: PDFValue], _ depth: Int) {
+            guard depth < 50, case .ref(let n, _)? = node, let dict = resolve(node).dict else { return }
+            var inherited = inherited
             for key in ["Resources", "MediaBox", "CropBox", "Rotate"] {
                 if let v = dict[key] { inherited[key] = v }
             }
-            if let kids = resolve(dict["Kids"]).array { node = kids.first } else {
-                return (n, dict.merging(inherited) { own, _ in own })
+            if let kids = resolve(dict["Kids"]).array {
+                kids.forEach { walk($0, inherited, depth + 1) }
+            } else {
+                found.append((n, dict.merging(inherited) { own, _ in own }))
             }
         }
-        return nil
+        walk(resolve(trailer["Root"]).dict?["Pages"], [:], 0)
+        return found
     }
 
     /// A stream's content with its filters undone; Core Graphics does the decoding.
-    func streamContent(_ value: PDFValue?) -> [UInt8]? {
+    /// `keep` holds on to it for the next use (forms shared by pages).
+    func streamContent(_ value: PDFValue?, keep: Bool = true) -> [UInt8]? {
         guard case .ref(let number, _)? = value else { return nil }
         if let known = decoded[number] { return known }
         let (object, start) = object(number)
@@ -410,7 +438,7 @@ final class PDFObjectFile {
         if dict["Filter"] == nil || dict["Filter"] == .null { result = Array(raw) } else {
             result = Self.decode(dict.filter { ["Length", "Filter", "DecodeParms"].contains($0.key) }, raw)
         }
-        if let result { decoded[number] = result }
+        if keep, let result { decoded[number] = result }
         return result
     }
 

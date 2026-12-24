@@ -71,6 +71,8 @@ The dark appearance together with the night reading mode (⌥⌘N), which is eas
 - Sticky notes, and **text boxes** typed directly on the page, with a small bar for size and color. Notes and boxes are dragged to move them, and text stays sharp at any zoom
 - **Region copy:** frame a diagram or table and it goes to the clipboard as a 300 dpi image
 - **Delete content:** pick text, pictures, shapes or annotations with the Delete tool (click, or frame an area) and press ⌫, or select text and press ⌫. What is deleted leaves the page's content, it is not just covered; undo with ⌘Z, save with ⌘S
+- **Recurring headers and footers:** Tools > Delete Recurring Header/Footer finds them, page numbers included, and takes them off the pages you choose in one step. Or pick anything with the Delete tool and delete it from all pages with a right-click
+- **Document information:** File > Document Information shows title, author, subject, keywords, dates, the programs used and XMP metadata; edit the fields or remove everything
 - Every change can be undone (⌘Z) and is written into the PDF only when you save (⌘S)
 - A list of all notes and markups in the document
 
@@ -149,6 +151,7 @@ swift test                        # unit tests
 | ⌘+ / ⌘- / ⌘0 | Zoom in / out / 100% |
 | ⌘8 / ⌘9 | Fit page / fit width |
 | ⇧⌘E | Save pages as a separate PDF |
+| ⌘I | Document information |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 
 ## Project layout

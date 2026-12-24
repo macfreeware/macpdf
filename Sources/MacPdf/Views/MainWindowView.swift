@@ -80,6 +80,15 @@ struct MainWindowView: View {
         )) { tab in
             ExportPagesSheet(tab: tab)
         }
+        .sheet(item: Binding(
+            get: { appState.infoTabID.flatMap { id in appState.tabs.first { $0.id == id } } },
+            set: { appState.infoTabID = $0?.id }
+        )) { tab in
+            DocumentInfoSheet(tab: tab)
+        }
+        .background {
+            if let tab = appState.selectedTab { RepeatedContentPresenter(tab: tab) }
+        }
         .sheet(isPresented: $appState.showSettings) {
             SettingsView(settings: settings, appState: appState)
         }
